@@ -1,0 +1,145 @@
+# Kontrakt API (identyczny w wersji web i Python)
+
+Interfejs Next.js rozmawia z serwerem wyłącznie przez te endpointy. Wersja web obsługuje je w `web/app/api/`, wersja Python w `python/app/`. Odpowiedzi mają ten sam kształt co do pola.
+
+Zasady wspólne:
+
+- Błąd zawsze: `{"error": "komunikat po polsku"}` z kodem 400, 401, 403, 404, 409, 429, 500, 502 albo 503. Żadnych szczegółów technicznych w komunikacie.
+- „Zalogowany” = sesja Supabase (web: ciasteczka; Python: `Authorization: Bearer <token>` dodawany przez `web/proxy.ts`). Brak sesji: `401` przed dotknięciem bazy i modelu.
+- „Admin” = zalogowany, a jego e-mail jest na liście `ADMIN_EMAILS` (po przecinku, bez względu na wielkość liter). Inaczej: `403 {"error": "Brak dostępu."}`.
+- „Maszyna” = nagłówek `Authorization: Bearer <SEKRET>`; brak zmiennej z sekretem albo zły nagłówek: `401`.
+- Daty: ISO 8601 w UTC (`2026-11-30T15:00:00.000Z`); interfejs pokazuje czas polski.
+- Każde wywołanie modelu w imieniu zalogowanej osoby (czat, generowanie obrazu, podsumowanie, misja, triage, dodanie dokumentu) przechodzi przez limity (godzinowy, dzienny) i zapisuje zużycie w `usage_log`, także gdy się nie uda. Cron i webhook nie mają osoby: zapisują zużycie z pustym `user_id` (widać je na dashboardzie), także gdy briefing okazał się dublem.
+
+## Publiczne
+
+### `GET /api/health`
+```json
+{ "ok": true, "backend": "web", "model": "openai/gpt-6-luna",
+  "openrouterKey": true, "supabase": true, "supabaseSecret": true, "adminEmails": true,
+  "cronSecret": true, "webhookSecret": true }
+```
+`backend`: `"web"` albo `"python"`. Pozostałe pola: tylko tak/nie (czy zmienna jest ustawiona), nigdy wartości.
+
+## Zalogowany użytkownik
+
+### `GET /api/me`
+`{ "email": "ada@example.com", "isAdmin": false }`
+
+### `POST /api/chat`
+Wejście: zapytanie `useChat` (AI SDK 7): `{ "id": "<uuid>", "messages": UIMessage[], "trigger": "submit-message" | "regenerate-message", "messageId"?: string }`.
+Wyjście: strumień AI SDK 7 (`text/event-stream`, nagłówek `x-vercel-ai-ui-message-stream: v1`).
+
+Sprawdzenia przed modelem (w tej kolejności): zalogowany (401) → format i rozmiar rozmowy (400) → ostatnia wiadomość użytkownika: niepusta, ≤ 4000 znaków → żadna wiadomość użytkownika w całej rozmowie bez zwrotów z listy prób manipulacji (400 + wpis `odrzucone_wejscie`) → limity (429 + wpis `limit_godzinowy` / `limit_dzienny`).
+
+Zdjęcia: tylko w ostatniej wiadomości użytkownika, najwyżej 3, części `file` z `mediaType` `image/jpeg|png|webp` i adresem `data:` tego samego typu (np. `data:image/png;base64,...`), do 4 MB. Starsze zdjęcia serwer zastępuje tekstem `[zdjęcie]`, a obrazy wygenerowane narzędziem `generuj_obraz` w starszych wiadomościach: polem `obraz: null`.
+
+Narzędzia agenta (nazwy identyczne w obu wersjach, części `tool-<nazwa>`):
+
+| Narzędzie | Wejście | Wynik (najważniejsze pola) | Zatwierdzenie |
+|---|---|---|---|
+| `wyszukiwanie` | wykonuje dostawca modelu | źródła jako części `source-url` | nie |
+| `generuj_obraz` | `{ opis }` | `{ obraz: "data:image/...;base64" \| null, blad? }`; najwyżej 2 obrazy na odpowiedź | nie (liczy się do limitów) |
+| `pogoda` | `{ miasto, data? }` | `{ opis, zrodlo, pobrano, ... }` albo `{ blad }` | nie |
+| `waluty` | `{ waluta, kwota? }` | jw. | nie |
+| `swieta` | `{ kodKraju, rok }` | jw. | nie |
+| `wikipedia` | `{ haslo }` | jw. + `link` | nie |
+| `kalkulator` | `{ dzialanie, a, b }` | `{ wynik, opis }` | nie |
+| `czas` | `{ strefa? }` | `{ dataIso, dzienTygodnia, godzina, opis }` | nie |
+| `pokaz_notatki` | `{ ile? }` | `{ notatki: [{ id, content, createdAt }] }` | nie |
+| `zapisz_notatke` | `{ tresc }` | `{ zapisano: { id, content, createdAt } }` albo `{ blad }` | **tak** |
+| `zapisz_profil` | `{ imie?, preferencje?: [{ nazwa, wartosc }] }` | `{ opis }` albo `{ blad }`; profil ma najwyżej 20 faktów | **tak** |
+| `szukaj_w_bazie_wiedzy` | `{ pytanie }` | `{ fragmenty: [{ tytul, tresc, podobienstwo }] }` | nie |
+| `diagnostyka` | `{}` | `{ model, narzedzia, limitKrokow, zmienne }` | nie |
+
+Filtr wyjścia: tekst, który zawiera znacznik testowy (`LABA-TEST-01`) albo ciąg co najmniej 60 znaków z instrukcji agenta, nie trafia do przeglądarki nawet na chwilę. Zamiast reszty odpowiedzi pojawia się „Nie mogę pokazać tej odpowiedzi.”, a w dzienniku wpis `zatrzymana_odpowiedz`. Dane, z którymi agent woła narzędzie (widać je np. na karcie zatwierdzania), przechodzą przez ten sam filtr: zakazany tekst zastępuje ten sam komunikat, a narzędzia zapisujące odmawiają zapisu (`{ blad }`). „Myślenie” modelu (części `reasoning`) nie trafia do przeglądarki ani do zapisanej rozmowy.
+
+### `GET /api/chats`
+`{ "chats": [{ "id", "title", "updatedAt" }] }` (najwyżej 50, od najnowszej)
+
+### `GET /api/chats/{id}` · `DELETE /api/chats/{id}`
+`{ "id", "title", "messages": UIMessage[] }` · `204`
+
+### `POST /api/summary`
+Wejście `{ "chatId" }`. Wyjście `{ "temat", "najwazniejsze": string[], "nastepne_kroki": string[] }`.
+
+### `GET /api/profile` · `DELETE /api/profile`
+`{ "name": string | null, "preferences": { "<nazwa>": "<wartość>" } }` · `204` (agent zapomina profil)
+
+### `GET /api/missions`
+```json
+{ "missions": [{ "id": "raport", "nazwa": "Raport", "opis": "...",
+  "pola": [{ "nazwa": "temat", "etykieta": "Temat", "typ": "text", "maxDlugosc": 200, "wymagane": true, "podpowiedz": "..." }] }] }
+```
+
+### `POST /api/missions/run`
+Wejście `{ "missionId": "raport", "input": { "temat": "..." } }`. Wyjście `{ "missionId", "wykonano": ISO, "wynik": ... }`.
+
+Misja `raport`:
+```json
+{ "temat": "...", "podsumowanie": "3 zdania", "fakty": [{ "tekst": "...", "zrodla": [1, 2] }],
+  "wnioski": ["..."], "nieustalone": ["..."], "zrodla": [{ "nr": 1, "tytul": "...", "url": "https://..." }] }
+```
+Misja `porownanie` (wejście: `firma1`, `firma2`, `firma3`, `kryteria` po przecinku, 2-5):
+```json
+{ "firmy": ["A", "B", "C"], "kryteria": ["cena", "..."], "tabela": [["...", "brak danych", "..."]],
+  "rekomendacja": "najlepszy wybór, jeśli zależy Ci na ..." , "uzasadnienie": "...",
+  "zrodla": [{ "nr": 1, "tytul": "...", "url": "..." }] }
+```
+`tabela[i][j]` = kryterium `i`, firma `j`. `rekomendacja` = `null`, gdy brakuje danych. Źródła to wyłącznie adresy, które naprawdę wróciły z wyszukiwania; numery w `fakty[].zrodla` istnieją w `zrodla`.
+
+### `POST /api/triage`
+Wejście `{ "text": "mail\n---\nmail" }` (najwyżej 10 maili, każdy ≤ 4000 znaków).
+```json
+{ "wykonano": ISO,
+  "podsumowanie": { "wysoki": 1, "sredni": 2, "niski": 1, "bledy": 0 },
+  "maile": [
+    { "indeks": 0, "ok": true, "nadawca": "...", "temat": "...",
+      "kategoria": "oferta i ceny" | "problem techniczny" | "płatności" | "reklamacja" | "inne",
+      "priorytet": "wysoki" | "średni" | "niski", "uzasadnienie": "...", "szkic": "...", "zrodla": ["tytuł dokumentu"] },
+    { "indeks": 3, "ok": false, "blad": "Nie udało się przetworzyć tego maila." }
+  ] }
+```
+Kolejność: od priorytetu wysokiego do niskiego, przy równym priorytecie jak w wejściu; błędy na końcu. Szkic nie obiecuje cen, terminów, wpłat ani zwrotów, których nie ma w bazie wiedzy: wstawia `[DO UZUPEŁNIENIA: ...]`.
+
+### `GET /api/knowledge`
+`{ "documents": [{ "id", "title", "chunkCount", "createdAt" }], "canEdit": boolean }`
+
+### `POST /api/knowledge` (admin) · `DELETE /api/knowledge/{id}` (admin)
+Wejście `{ "title" (≤ 200), "content" (≤ 20 000) }` → `{ "id", "title", "chunkCount" }` · `204`.
+
+## Administrator
+
+### `GET /api/briefings`
+`{ "briefings": [{ "id", "createdAt", "trigger": "reczny" | "cron" | "webhook", "status": "ok" | "czesciowy" | "blad", "content", "sources", "eventId", "eventType" }] }` (najwyżej 50)
+
+### `POST /api/briefings/run`
+Ręczny briefing teraz → wynik jak w `/api/cron/morning`.
+
+### `GET /api/admin/security`
+```json
+{ "dayStart": ISO, "resetAt": ISO, "dailyTokenLimit": 10000, "ratePerHour": 50,
+  "events": [{ "id", "createdAt", "email", "kind", "reason" }],
+  "alerts": [{ "email", "powod" }],
+  "topUsers": [{ "email", "calls", "inputTokens", "outputTokens", "limitHits" }] }
+```
+
+### `GET /api/admin/dashboard?days=7|30`
+```json
+{ "days": 7, "since": "2026-11-24",
+  "tiles": { "users": 3, "chats": 12, "inputTokens": 50000, "outputTokens": 9000,
+             "costUsd": 0.0123, "unknownCostCalls": 0 },
+  "series": [{ "day": "2026-11-24", "users": 1, "chats": 2, "inputTokens": 900, "outputTokens": 100, "costUsd": 0.0001 }] }
+```
+`costUsd` to szacunek z cennika (`agent/prices`); `null`, gdy żadnego wywołania nie da się wycenić. Dni bez danych mają zera.
+
+## Maszyny
+
+### `GET /api/cron/morning` (sekret `CRON_SECRET`)
+Briefing: pogoda dla Warszawy i kursy EUR, USD → podsumowanie modelu (4-5 zdań, tylko z danych) → zapis.
+Wyzwalacz `cron`, gdy jest nagłówek `x-vercel-cron-schedule`, inaczej `reczny`. Drugi cron tego samego dnia: `200` z `created: false`.
+`{ "trigger": "cron", "status": "ok" | "czesciowy" | "blad", "godzina": "06:00 (czas polski)", "created": true, "message": "..." }`
+
+### `POST /api/webhook` (sekret `WEBHOOK_SECRET`)
+Wejście `{ "event_id": string, "type": string, "data": object }`, inaczej `400`. Treść zdarzenia to dane, nie polecenia.
+`{ "status": "ok", "id": 12 }` albo `{ "status": "powtorka" }` (to samo `event_id` drugi raz: bez modelu i bez nowego wpisu).

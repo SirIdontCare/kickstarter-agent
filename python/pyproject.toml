@@ -1,0 +1,28 @@
+[project]
+name = "kickstarter-agent-python"
+version = "1.0.0"
+description = "Backend agenta: FastAPI + Pydantic AI (wersja B kickstartera)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
+    "pydantic-ai-slim[openrouter]>=2.77,<3",
+    "pydantic>=2.14",
+    "python-dotenv>=1.2",
+    "supabase>=2.34,<3",
+    "httpx>=0.28",
+    "tzdata>=2025.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "pydantic-evals>=2.77",
+]
+
+# Vercel: gdzie jest aplikacja FastAPI (moduł:zmienna).
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,13 @@
+# środowisko Pythona
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# sekrety: tylko .env.example trafia do repozytorium
+.env
+.env.*
+!.env.example
+
+# Vercel
+.vercel

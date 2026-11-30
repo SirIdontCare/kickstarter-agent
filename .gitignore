@@ -1,0 +1,22 @@
+# Sekrety: tylko pliki .env.example trafiają do repozytorium
+.env
+.env.*
+!.env.example
+
+# Zależności i pliki budowania
+node_modules/
+.next/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.tsbuildinfo
+
+# Vercel i system
+.vercel
+.DS_Store
+
+# Konfiguracja MCP generowana przez setup/integracje.mjs (zależy od komputera i projektu Supabase)
+.mcp.json
+.codex/
+.agents/mcp_config.json
