@@ -6,9 +6,11 @@ import { isChatId, titleFrom } from "@/lib/chats";
 import { parseChatRequest } from "@/lib/http";
 import { evaluateLimits, nextDayStart, startOfDay } from "@/lib/limits";
 import { pythonUrl } from "@/lib/python-url";
+import { GENERIC_ERROR, NETWORK_ERROR, TOO_LARGE_ERROR, errorText } from "@/lib/api-client";
 import { openRouterImages } from "@/lib/images";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MockImageModelV4 } from "ai/test";
+import { MockEmbeddingModelV4, MockImageModelV4 } from "ai/test";
+import { supabaseKnowledge } from "@/lib/knowledge-search";
 
 // Testy logiki bez bazy i bez modelu: limity, sprawdzanie zapytań, tytuły rozmów.
 
@@ -156,4 +158,50 @@ test("obraz: błąd modelu nie wywraca narzędzia, a zużycie i tak trafia do us
   }
   assert.equal(rows.length, 1);
   assert.equal(rows[0].kind, "image");
+});
+
+test("komunikaty błędów w przeglądarce są po polsku", () => {
+  assert.equal(errorText(new Error(JSON.stringify({ error: "Wiadomość jest pusta." }))), "Wiadomość jest pusta.");
+  // Błąd w trakcie odpowiedzi agenta przychodzi jako gotowy tekst po polsku.
+  assert.equal(errorText(new Error("Agent nie odpowiedział. Spróbuj ponownie za chwilę.")), "Agent nie odpowiedział. Spróbuj ponownie za chwilę.");
+  assert.equal(errorText(new TypeError("Failed to fetch")), NETWORK_ERROR);
+  assert.equal(errorText(new Error("Load failed")), NETWORK_ERROR);
+  assert.equal(errorText(new Error("Request Entity Too Large\n\nFUNCTION_PAYLOAD_TOO_LARGE\n\nfra1::abc")), TOO_LARGE_ERROR);
+  assert.equal(errorText(new Error("An error occurred with your deployment\n\nFUNCTION_INVOCATION_TIMEOUT")), GENERIC_ERROR);
+  assert.equal(errorText(new Error("Internal Server Error")), GENERIC_ERROR);
+  assert.equal(errorText(new Error("<html>błąd</html>")), GENERIC_ERROR);
+});
+
+// ---------- Wyszukiwanie w bazie wiedzy zapisuje zużycie embeddingu (także po błędzie) ----------
+
+function knowledgeDb() {
+  const rows: Record<string, unknown>[] = [];
+  const db = {
+    from: () => ({ insert: async (row: Record<string, unknown>) => (rows.push(row), { error: null }) }),
+    rpc: async () => ({ data: [{ title: "Cennik", content: "180 zł", similarity: 0.912 }], error: null }),
+  };
+  return { rows, db: db as unknown as SupabaseClient };
+}
+
+test("baza wiedzy: wyszukiwanie zapisuje zużycie embeddingu w usage_log", async () => {
+  const { rows, db } = knowledgeDb();
+  const model = new MockEmbeddingModelV4({ doEmbed: { embeddings: [[0.1, 0.2]], usage: { tokens: 7 }, warnings: [] } });
+  const chunks = await supabaseKnowledge(db, model).search("Ile kosztują warsztaty?");
+  assert.deepEqual(chunks, [{ tytul: "Cennik", tresc: "180 zł", podobienstwo: 0.91 }]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].kind, "embedding");
+  assert.equal(rows[0].input_tokens, 7);
+});
+
+test("baza wiedzy: nieudany embedding też zapisuje zużycie (szacunek)", async () => {
+  const { rows, db } = knowledgeDb();
+  const model = new MockEmbeddingModelV4({
+    doEmbed: async () => {
+      throw new Error("model niedostępny");
+    },
+  });
+  await assert.rejects(supabaseKnowledge(db, model).search("Ile kosztują warsztaty?"));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].kind, "embedding");
+  assert.ok(Number(rows[0].input_tokens) > 0);
 });

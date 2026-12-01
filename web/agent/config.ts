@@ -83,13 +83,15 @@ export const MAX_IMAGES_PER_REPLY = 2;
 export const MAX_PROFILE_FACTS = 20;
 
 /**
- * Najwięcej tokenów na jedną odpowiedź agenta (suma wszystkich kroków). Po przekroczeniu
- * agent kończy pracę. Limit dzienny sprawdzamy PRZED odpowiedzią, więc ten próg mówi,
- * o ile najwyżej jedna odpowiedź może go przekroczyć.
+ * Próg tokenów na jedną odpowiedź agenta (suma wszystkich kroków). Po przekroczeniu agent robi
+ * jeszcze jeden krok bez narzędzi (agent.ts: mustAnswerNow), żeby odpowiedzieć tekstem, a ten krok
+ * wysyła modelowi całą rozmowę jeszcze raz: jedna odpowiedź może więc kosztować mniej więcej
+ * dwa razy tyle. Limit dzienny sprawdzamy PRZED odpowiedzią, więc tyle najwyżej jedna odpowiedź
+ * może go przekroczyć.
  */
 export const MAX_TOKENS_PER_REPLY = positiveInt(process.env.MAX_TOKENS_PER_REPLY, 20_000);
 
-/** Limit wywołań modelu (odpowiedzi, misje, podsumowania) na godzinę na osobę (lekcja 10). */
+/** Limit wywołań modelu (odpowiedzi, misje, podsumowania, obrazy; bez embeddingów) na godzinę na osobę (lekcja 10). */
 export const RATE_LIMIT_PER_HOUR = positiveInt(process.env.RATE_LIMIT_PER_HOUR, 50);
 
 /** Limit tokenów na dzień na osobę, liczony od północy czasu polskiego (lekcja 10). */

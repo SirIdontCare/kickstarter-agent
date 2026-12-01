@@ -1,9 +1,6 @@
-import { embed, embedMany, type EmbeddingModel } from "ai";
+import { embedMany } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { EMBEDDING_MODEL_ID } from "@/agent/config";
-import type { KnowledgeStore } from "@/agent/tools";
 import { embeddingModel } from "@/agent/model";
-import { logUsage } from "./limits";
 import { supabaseAdmin } from "./supabase-admin";
 
 // ============================================================
@@ -12,14 +9,13 @@ import { supabaseAdmin } from "./supabase-admin";
 // Embedding to lista 1536 liczb opisująca znaczenie fragmentu. Tworzy ją ten sam model
 // przy zapisie dokumentów i przy pytaniach (agent/model.ts).
 //
-// Czyta i wyszukuje każdy zalogowany (jego klientem, funkcja kb_match w bazie).
+// Czyta i wyszukuje każdy zalogowany (jego klientem, funkcja kb_match w bazie: lib/knowledge-search.ts).
 // Dodaje i usuwa tylko administrator: zapis kluczem secret (lib/supabase-admin.ts).
 // ============================================================
 
 export const MAX_TITLE = 200;
 export const MAX_CONTENT = 20_000;
 const MAX_CHUNK = 800; // dłuższy akapit dzielimy na granicy zdania
-const MATCH_COUNT = 3; // tyle fragmentów dostaje agent do jednego pytania
 
 /** Błąd z komunikatem po polsku, który można pokazać na stronie. */
 export class KnowledgeError extends Error {}
@@ -128,33 +124,4 @@ export async function importDocument(title: string, content: string): Promise<{ 
 export async function deleteDocument(id: number): Promise<void> {
   const { error } = await supabaseAdmin().from("kb_documents").delete().eq("id", id);
   if (error) throw new Error(error.message);
-}
-
-/**
- * Wyszukiwanie po znaczeniu jako zalogowana osoba: embedding pytania → kb_match → najbliższe fragmenty.
- * Embedding pytania to też wywołanie modelu: zapisujemy jego zużycie (rodzaj "embedding"), także po błędzie.
- */
-export function supabaseKnowledge(db: SupabaseClient, model: EmbeddingModel = embeddingModel()): KnowledgeStore {
-  return {
-    async search(question) {
-      let tokens = Math.ceil(question.length / 4); // szacunek, gdy model nie poda liczby
-      let embedding: number[];
-      try {
-        const result = await embed({ model, value: question });
-        embedding = result.embedding;
-        tokens = result.usage?.tokens || tokens;
-      } finally {
-        await logUsage(db, { kind: "embedding", model: EMBEDDING_MODEL_ID, inputTokens: tokens, outputTokens: 0 }).catch(
-          (error) => console.error("Nie udało się zapisać zużycia (embedding):", error),
-        );
-      }
-      const { data, error } = await db.rpc("kb_match", { query_embedding: embedding, match_count: MATCH_COUNT });
-      if (error) throw new Error(error.message);
-      return ((data ?? []) as { title: string; content: string; similarity: number }[]).map((row) => ({
-        tytul: row.title,
-        tresc: row.content,
-        podobienstwo: Math.round(row.similarity * 100) / 100,
-      }));
-    },
-  };
 }

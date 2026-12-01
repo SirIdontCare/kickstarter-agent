@@ -34,7 +34,6 @@ export default function Chat({ chatId, initialMessages, onSaved }: Props) {
   const [summaryState, setSummaryState] = useState<"idle" | "loading" | string>("idle");
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const messagesRef = useRef<AgentUIMessage[]>(initialMessages);
 
   const { messages, setMessages, sendMessage, status, error, stop, clearError, addToolApprovalResponse } =
     useChat<AgentUIMessage>({
@@ -55,10 +54,6 @@ export default function Chat({ chatId, initialMessages, onSaved }: Props) {
   const busy = status === "submitted" || status === "streaming";
 
   useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
-
-  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, status]);
 
@@ -66,14 +61,21 @@ export default function Chat({ chatId, initialMessages, onSaved }: Props) {
    * Serwer nie przyjął wiadomości (filtr wejścia, limit, za duże zdjęcia, brak sieci): wiadomość
    * znika z rozmowy i wraca do pola tekstowego. Gdyby została, serwer odrzucałby każdą następną,
    * bo za każdym razem dostaje całą rozmowę. Błąd w trakcie odpowiedzi agenta niczego nie usuwa.
+   * setMessages z funkcją dostaje aktualną rozmowę od razu, także gdy błąd przyszedł, zanim
+   * ekran zdążył się odświeżyć (np. brak internetu).
    */
   function restoreRejectedMessage() {
-    const current = messagesRef.current;
-    const last = current.at(-1);
-    if (!last || last.role !== "user") return;
-    setMessages(current.slice(0, -1));
-    const text = last.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
-    const photos = last.parts.filter((part): part is FileUIPart => part.type === "file");
+    const removed: { message?: AgentUIMessage } = {};
+    setMessages((current) => {
+      const last = current.at(-1);
+      if (!last || last.role !== "user") return current;
+      removed.message = last;
+      return current.slice(0, -1);
+    });
+    if (!removed.message) return;
+    const { parts } = removed.message;
+    const text = parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+    const photos = parts.filter((part): part is FileUIPart => part.type === "file");
     setInput((typed) => typed || text);
     if (photos.length) setFiles((picked) => picked ?? photos);
   }

@@ -1,10 +1,13 @@
 import {
+  ToolChoiceViolationError,
   consumeStream,
-  createAgentUIStreamResponse,
+  createAgentUIStream,
   createIdGenerator,
+  createUIMessageStreamResponse,
   type StreamTextTransform,
   type ToolSet,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai";
 import type { createAgent } from "@/agent/agent";
 import { INSTRUCTIONS } from "@/agent/instructions";
@@ -59,13 +62,18 @@ export function sanitizeToolData(
   return reason ? { data: result, reason } : { data, reason: null };
 }
 
+export const AGENT_ERROR = "Agent nie odpowiedział. Spróbuj ponownie za chwilę.";
+
+/** Ten sam komunikat co w wersji Python, gdy agent przekroczy limit kroków (python/app/routes/chat.py). */
+export const AGENT_LIMIT_ERROR =
+  "Agent przerwał pracę: ta odpowiedź wymagałaby zbyt wielu kroków. Spróbuj prościej sformułować prośbę.";
+
 /**
  * Filtr wyjścia na żywo: każdy kawałek tekstu przechodzi przez strażnika (agent/security.ts),
  * który przepuszcza tekst z opóźnieniem i odcina resztę po wykryciu zakazanej treści.
- * Dane, z którymi agent woła narzędzia, i wyniki narzędzi też są widoczne (karta narzędzia
- * w czacie, zapisana rozmowa), więc sprawdzamy je w całości, zanim trafią do przeglądarki;
- * kawałków danych na żywo nie wysyłamy. Wynik narzędzia potrafi powtórzyć to, o co prosił model
- * (np. „Nie znalazłem hasła …”). Model dostaje wynik bez zmian: filtr pilnuje tylko tego, co widzi osoba.
+ * Dane, z którymi agent woła narzędzia, też są widoczne (np. na karcie zatwierdzania),
+ * więc sprawdzamy je w całości, zanim trafią do przeglądarki; kawałków na żywo nie wysyłamy.
+ * Wyniki narzędzi sprawdza osobny filtr (toolOutputGuard), dopiero na drodze do przeglądarki.
  */
 export function outputGuardTransform<TOOLS extends ToolSet>(
   instructions: string,
@@ -85,15 +93,6 @@ export function outputGuardTransform<TOOLS extends ToolSet>(
         if (part.type === "tool-approval-request") {
           const { data: input, reason } = sanitizeToolData(part.toolCall.input, instructions);
           controller.enqueue(reason ? ({ ...part, toolCall: { ...part.toolCall, input } } as typeof part) : part);
-          return;
-        }
-        if (part.type === "tool-result") {
-          const input = sanitizeToolData(part.input, instructions);
-          const output = sanitizeToolData(part.output, instructions, "wynik narzędzia");
-          if (output.reason) onBlocked(output.reason);
-          controller.enqueue(
-            input.reason || output.reason ? ({ ...part, input: input.data, output: output.data } as typeof part) : part,
-          );
           return;
         }
         if (part.type === "text-delta") {
@@ -121,12 +120,65 @@ export function outputGuardTransform<TOOLS extends ToolSet>(
   };
 }
 
+/**
+ * Filtr wyników narzędzi na drodze do przeglądarki (karta narzędzia w czacie). Wynik narzędzia
+ * potrafi powtórzyć to, o co prosił model (np. „Nie znalazłem hasła …”), więc zakazany tekst
+ * zastępujemy komunikatem. Model dostaje wynik bez zmian: ten filtr działa dopiero za pętlą agenta,
+ * tak jak w wersji Python. Na końcu strumienia (flush) przekazuje wszystkie blokady do dziennika.
+ */
+export function toolOutputGuard(
+  instructions: string,
+  onBlocked: (reason: string) => void,
+  onDone: () => Promise<void>,
+): TransformStream<UIMessageChunk, UIMessageChunk> {
+  return new TransformStream({
+    transform(chunk, controller) {
+      if (chunk.type === "tool-output-available") {
+        const { data, reason } = sanitizeToolData(chunk.output, instructions, "wynik narzędzia");
+        if (reason) onBlocked(reason);
+        controller.enqueue(reason ? { ...chunk, output: data } : chunk);
+        return;
+      }
+      if (chunk.type === "tool-output-error") {
+        // Błąd narzędzia (np. błędne dane od modelu) potrafi zacytować te dane.
+        const { data, reason } = sanitizeToolData(chunk.errorText, instructions, "wynik narzędzia");
+        if (reason) onBlocked(reason);
+        controller.enqueue(reason ? { ...chunk, errorText: String(data) } : chunk);
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+    flush: onDone,
+  });
+}
+
+/** Zapisana rozmowa ma to, co zobaczyła przeglądarka: wyniki i błędy narzędzi po filtrze. */
+export function sanitizeSavedToolOutputs<M extends UIMessage>(messages: M[], instructions: string): M[] {
+  return messages.map((message) => {
+    if (message.role !== "assistant") return message;
+    const parts = message.parts.map((part) => {
+      if (!part.type.startsWith("tool-") && part.type !== "dynamic-tool") return part;
+      let cleaned = part as typeof part & { output?: unknown; errorText?: unknown };
+      if (cleaned.output !== undefined) {
+        const { data, reason } = sanitizeToolData(cleaned.output, instructions, "wynik narzędzia");
+        if (reason) cleaned = { ...cleaned, output: data };
+      }
+      if (typeof cleaned.errorText === "string") {
+        const { data, reason } = sanitizeToolData(cleaned.errorText, instructions, "wynik narzędzia");
+        if (reason) cleaned = { ...cleaned, errorText: String(data) };
+      }
+      return cleaned as typeof part;
+    });
+    return { ...message, parts } as M;
+  });
+}
+
 export async function agentChatResponse(agent: Agent, messages: UIMessage[], hooks: ChatResponseHooks) {
   let inputTokens = 0;
   let outputTokens = 0;
   const blocks: string[] = [];
 
-  return createAgentUIStreamResponse({
+  const stream = await createAgentUIStream({
     agent,
     uiMessages: messages,
     // Każda odpowiedź agenta dostaje własny, stały numer: tak zapisuje się w bazie
@@ -143,16 +195,16 @@ export async function agentChatResponse(agent: Agent, messages: UIMessage[], hoo
       inputTokens += usage.inputTokens ?? 0;
       outputTokens += usage.outputTokens ?? 0;
     },
-    // Odpowiedź ma powstać do końca i zapisać się nawet wtedy, gdy ktoś zamknie kartę.
-    consumeSseStream: consumeStream,
     onError: (error) => {
       console.error("Błąd agenta:", error);
-      return "Agent nie odpowiedział. Spróbuj ponownie za chwilę.";
+      // Model zawołał narzędzie w ostatnim kroku mimo zakazu (agent.ts: mustAnswerNow): to koniec
+      // dozwolonych kroków, a nie awaria, więc mówimy to wprost (jak wersja Python).
+      return ToolChoiceViolationError.isInstance(error) ? AGENT_LIMIT_ERROR : AGENT_ERROR;
     },
-    // Zapis rozmowy, zużycia i blokad: raz, po zakończeniu całej odpowiedzi.
+    // Zapis rozmowy i zużycia: raz, po zakończeniu całej odpowiedzi.
     onEnd: async ({ messages: allMessages }) => {
       try {
-        await hooks.onSaved(allMessages);
+        await hooks.onSaved(sanitizeSavedToolOutputs(allMessages, INSTRUCTIONS));
       } catch (error) {
         console.error("Nie udało się zapisać rozmowy:", error);
       }
@@ -161,7 +213,19 @@ export async function agentChatResponse(agent: Agent, messages: UIMessage[], hoo
       } catch (error) {
         console.error("Nie udało się zapisać zużycia:", error);
       }
-      for (const reason of blocks) await hooks.onBlocked?.(reason).catch(() => undefined);
     },
   });
+
+  // Blokady (tekst, dane i wyniki narzędzi) trafiają do dziennika, gdy przez filtr przejdzie ostatni kawałek.
+  const guarded = stream.pipeThrough(
+    toolOutputGuard(
+      INSTRUCTIONS,
+      (reason) => blocks.push(reason),
+      async () => {
+        for (const reason of blocks) await hooks.onBlocked?.(reason).catch(() => undefined);
+      },
+    ),
+  );
+  // Odpowiedź ma powstać do końca i zapisać się nawet wtedy, gdy ktoś zamknie kartę.
+  return createUIMessageStreamResponse({ stream: guarded, consumeSseStream: consumeStream });
 }

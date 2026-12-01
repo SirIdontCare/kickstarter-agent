@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import { MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_MESSAGE_CHARS, MAX_PHOTOS, MAX_PHOTOS_CHARS } from "@/agent/config";
-import { INPUT_REJECTED_MESSAGE, findInjection } from "@/agent/security";
+import { CHAT_REJECTED_MESSAGE, INPUT_REJECTED_MESSAGE, findInjection } from "@/agent/security";
 import { isChatId } from "./chats";
 import { lastUserIndex, stripHeavyParts } from "./messages";
 import { PHOTOS_TOO_BIG, PHOTO_TYPES } from "./photos";
@@ -86,10 +86,15 @@ export function parseChatRequest(body: unknown): ChatRequestResult {
     }
   }
   // Historię przysyła przeglądarka, więc sprawdzamy wszystkie wiadomości użytkownika, nie tylko ostatnią.
-  for (const message of messages) {
+  // Zwrot w starszej wiadomości (np. lista zwrotów urosła po zapisie rozmowy) blokuje całą rozmowę:
+  // osoba dostaje wtedy prośbę o nową rozmowę, a nie przeredagowanie wiadomości, którą właśnie wysłała.
+  const newest = lastUserIndex(messages);
+  for (const [index, message] of messages.entries()) {
     if (message.role !== "user") continue;
     const injection = findInjection(textOf(message));
-    if (injection) return { ok: false, error: INPUT_REJECTED_MESSAGE, rejectedInput: `zwrot: ${injection}` };
+    if (!injection) continue;
+    const error = index === newest ? INPUT_REJECTED_MESSAGE : CHAT_REJECTED_MESSAGE;
+    return { ok: false, error, rejectedInput: `zwrot: ${injection}` };
   }
   return { ok: true, value: { id: data.id, messages } };
 }

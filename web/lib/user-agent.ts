@@ -3,7 +3,7 @@ import { createAgent } from "@/agent/agent";
 import { instructionsFor } from "@/agent/instructions";
 import type { AgentDeps, Profile } from "@/agent/tools";
 import { openRouterImages } from "./images";
-import { supabaseKnowledge } from "./knowledge";
+import { supabaseKnowledge } from "./knowledge-search";
 import { supabaseNotes } from "./notes-db";
 import { supabaseProfile } from "./profile-db";
 import type { Auth } from "./supabase-server";

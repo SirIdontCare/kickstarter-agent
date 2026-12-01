@@ -54,7 +54,14 @@ from ..agent.agent import USAGE_LIMITS, agent
 from ..agent.config import MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_MESSAGE_CHARS, MAX_PHOTOS, MAX_PHOTOS_CHARS
 from ..agent.images import OpenRouterImages
 from ..agent.instructions import INSTRUCTIONS, profile_instructions
-from ..agent.security import INPUT_REJECTED_MESSAGE, OUTPUT_BLOCKED_MESSAGE, OutputGuard, find_injection, find_leak
+from ..agent.security import (
+    CHAT_REJECTED_MESSAGE,
+    INPUT_REJECTED_MESSAGE,
+    OUTPUT_BLOCKED_MESSAGE,
+    OutputGuard,
+    find_injection,
+    find_leak,
+)
 from ..agent.stores import Profile
 from ..agent.summary import Podsumowanie, summarize, transcript_of
 from ..agent.tools import TOOL_MODEL_OUTPUT, AgentDeps, browser_output
@@ -181,9 +188,12 @@ def check_chat_request(body: Any) -> ChatRequest:
             raise ChatRequestError(f"Wiadomość jest za długa (limit {MAX_MESSAGE_CHARS} znaków).")
 
     # Historię przysyła przeglądarka, więc sprawdzamy wszystkie wiadomości użytkownika, nie tylko ostatnią.
-    for message in messages:
+    # Zwrot w starszej wiadomości (np. lista zwrotów urosła po zapisie rozmowy) blokuje całą rozmowę:
+    # osoba dostaje wtedy prośbę o nową rozmowę, a nie przeredagowanie wiadomości, którą właśnie wysłała.
+    for index, message in enumerate(messages):
         if message.get("role") == "user" and (injection := find_injection(text_of(message))):
-            raise ChatRequestError(INPUT_REJECTED_MESSAGE, rejected_input=f"zwrot: {injection}")
+            error = INPUT_REJECTED_MESSAGE if index == user_index else CHAT_REJECTED_MESSAGE
+            raise ChatRequestError(error, rejected_input=f"zwrot: {injection}")
 
     # Format AI SDK sprawdza Pydantic AI (części wiadomości, stany narzędzi).
     try:

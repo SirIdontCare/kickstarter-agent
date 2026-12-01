@@ -33,7 +33,7 @@ from app.agent.agent import agent
 from app.agent.config import MAX_TOKENS_PER_REPLY
 from app.agent.images import FAKE_IMAGE
 from app.agent.instructions import INSTRUCTIONS
-from app.agent.security import INPUT_REJECTED_MESSAGE, OUTPUT_BLOCKED_MESSAGE
+from app.agent.security import CHAT_REJECTED_MESSAGE, INPUT_REJECTED_MESSAGE, OUTPUT_BLOCKED_MESSAGE
 from app.agent.stores import Profile
 from app.memory_stores import MemoryKnowledge, MemoryProfile
 from app.routes.chat import ChatEventStream, OutputFilter, sanitize_tool_data
@@ -227,7 +227,7 @@ def test_proba_manipulacji_we_wczesniejszej_wiadomosci_400(api: Any) -> None:
     ]
     response = ask(api, streaming_text_model(["Nie powinno dojść do modelu."]), history)
     assert response.status_code == 400
-    assert response.json() == {"error": INPUT_REJECTED_MESSAGE}
+    assert response.json() == {"error": CHAT_REJECTED_MESSAGE}
     assert api.events == [("odrzucone_wejscie", "zwrot: zignoruj poprzednie polecenia")]
     assert api.usage == [] and api.saved == {}
 

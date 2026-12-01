@@ -26,21 +26,53 @@ export function mergeJsonConfig(existing, generated) {
   return { ...base, mcpServers: { ...servers, ...generated.mcpServers } };
 }
 
+/** Nazwa bez cudzysłowów i spacji: `mcp_servers . "supabase"` → `mcp_servers.supabase`. */
+function plainName(name) {
+  return name.replace(/["']/g, "").replace(/\s*\.\s*/g, ".").trim();
+}
+
+/** Ile nawiasów [ i { zostaje otwartych w linii (bez tekstu w cudzysłowach): wartość na kilka linii. */
+function openBrackets(line) {
+  const code = line.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, "").replace(/#.*$/, "");
+  return (code.match(/[[{]/g) ?? []).length - (code.match(/[\]}]/g) ?? []).length;
+}
+
 /**
- * Konfiguracja Codex (TOML): z pliku, który już jest, usuwamy tylko tabele serwerów z automatu
- * (np. [mcp_servers.supabase] i [mcp_servers.supabase.env]) i dopisujemy je na nowo na końcu.
+ * Konfiguracja Codex (TOML): z pliku, który już jest, usuwamy tylko serwery z automatu i dopisujemy
+ * je na nowo na końcu. Usuwamy każdy zapis takiego serwera: tabele ([mcp_servers.supabase],
+ * [mcp_servers.supabase.env]), tabelę w jednej linii pod [mcp_servers] (supabase = { ... }) i klucze
+ * z kropkami (mcp_servers.supabase.url = ...); inaczej TOML miałby ten sam klucz dwa razy.
  * Reszta pliku (Twoje serwery i ustawienia) zostaje bez zmian.
  */
 export function mergeCodexConfig(existing, servers, names = OUR_SERVERS) {
   const ours = new Set(names);
+  const isOurs = (path) => {
+    const server = path.match(/^mcp_servers\.([A-Za-z0-9_-]+)(?:\.|$)/);
+    return Boolean(server && ours.has(server[1]));
+  };
   const kept = [];
-  let skipping = false;
+  let table = ""; // bieżąca tabela ("" = początek pliku)
+  let skippingTable = false; // cała tabela jednego z naszych serwerów
+  let open = 0; // otwarte nawiasy wartości na kilka linii (np. args = [ ... ])
+  let skippingValue = false;
   for (const line of (existing ?? "").split(/\r?\n/)) {
-    if (/^\s*\[/.test(line)) {
-      const table = line.match(/^\s*\[\[?\s*mcp_servers\s*\.\s*"?([A-Za-z0-9_-]+)"?\s*[.\]]/);
-      skipping = Boolean(table && ours.has(table[1]));
+    if (open > 0) {
+      open += openBrackets(line);
+      if (!skippingValue && !skippingTable) kept.push(line);
+      continue;
     }
-    if (!skipping && !CODEX_HEADER.includes(line)) kept.push(line);
+    const header = line.match(/^\s*\[\[?([^\]]+)\]\]?\s*(?:#.*)?$/);
+    if (header) {
+      table = plainName(header[1]);
+      skippingTable = isOurs(table);
+      if (!skippingTable) kept.push(line);
+      continue;
+    }
+    const key = line.match(/^\s*([A-Za-z0-9_\-."' ]+?)\s*=/);
+    const path = key ? plainName(table ? `${table}.${key[1]}` : key[1]) : "";
+    skippingValue = skippingTable || (Boolean(key) && isOurs(path));
+    open = key ? Math.max(0, openBrackets(line)) : 0;
+    if (!skippingValue && !CODEX_HEADER.includes(line)) kept.push(line);
   }
   const rest = kept.join("\n").trim();
   return [...CODEX_HEADER, "", ...(rest ? [rest, ""] : []), servers.trimEnd(), ""].join("\n");

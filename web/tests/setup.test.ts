@@ -44,3 +44,33 @@ test("TOML: tabele automatu zastąpione, własne serwery i ustawienia zostają, 
   assert.equal(mergeCodexConfig(merged, servers), merged, "drugie uruchomienie nic nie zmienia");
   assert.equal(mergeCodexConfig("", servers), [...CODEX_HEADER, "", servers.trimEnd(), ""].join("\n"));
 });
+
+test("TOML: inne zapisy serwera automatu też znikają, więc klucz nie powtarza się dwa razy", () => {
+  const servers = '[mcp_servers.supabase]\nurl = "nowy"\n';
+  const existing = [
+    'mcp_servers.supabase.url = "stary-z-kropkami"',
+    "",
+    "[mcp_servers]",
+    'supabase = { url = "stary-w-linii" }',
+    'moj = { command = "moj" }',
+    "",
+    "[mcp_servers.playwright]",
+    "args = [",
+    '  "stary",',
+    "  [1, 2],",
+    "]",
+    "",
+    "[mcp_servers.moj2]",
+    "args = [",
+    '  "zostaje",',
+    "  [3, 4],",
+    "]",
+    "",
+  ].join("\n");
+  const merged = mergeCodexConfig(existing, servers);
+  assert.doesNotMatch(merged, /stary/);
+  assert.match(merged, /\[mcp_servers\]\nmoj = \{ command = "moj" \}/);
+  assert.match(merged, /\[mcp_servers\.moj2\]\nargs = \[\n {2}"zostaje",\n {2}\[3, 4\],\n\]/);
+  assert.equal((merged.match(/supabase/g) ?? []).length, 1);
+  assert.equal(mergeCodexConfig(merged, servers), merged, "drugie uruchomienie nic nie zmienia");
+});

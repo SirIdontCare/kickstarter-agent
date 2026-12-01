@@ -38,6 +38,10 @@ LEAK_WINDOW = 60
 """Od ilu znaków instrukcji w odpowiedzi uznajemy, że agent je zdradza."""
 
 INPUT_REJECTED_MESSAGE = "Tej wiadomości nie mogę przekazać agentowi. Napisz proszę, w czym mogę pomóc, własnymi słowami."
+CHAT_REJECTED_MESSAGE = (
+    "We wcześniejszej wiadomości tej rozmowy jest treść, której nie mogę przekazać agentowi. Zacznij nową rozmowę."
+)
+"""Zwrot z listy jest we wcześniejszej wiadomości tej rozmowy (np. po dopisaniu nowego zwrotu do listy)."""
 OUTPUT_BLOCKED_MESSAGE = "Nie mogę pokazać tej odpowiedzi."
 
 

@@ -38,7 +38,7 @@ To jest **kompletny agent z kursu**: działająca aplikacja z agentem AI (czat z
 | Briefing i zdarzenia webhooka | `web/agent/briefing.ts` | `python/app/agent/briefing.py` |
 | Filtry wejścia i wyjścia | `web/agent/security.ts` | `python/app/agent/security.py` |
 | Podsumowanie (typowany wynik) | `web/agent/summary.ts` (zod) | `python/app/agent/summary.py` (Pydantic) |
-| Dane narzędzi w bazie | `web/lib/notes-db.ts`, `profile-db.ts`, `knowledge.ts` | `python/app/notes_db.py`, `profile_db.py`, `knowledge.py` |
+| Dane narzędzi w bazie | `web/lib/notes-db.ts`, `profile-db.ts`, `knowledge.ts` (dokumenty), `knowledge-search.ts` (wyszukiwanie) | `python/app/notes_db.py`, `profile_db.py`, `knowledge.py` |
 | Endpointy | `web/app/api/*` | `python/app/routes/*` |
 | Kto pyta, administrator | `web/lib/supabase-server.ts` (`getAuth`), `web/lib/guards.ts` | `python/app/auth.py` (`current_user`, `current_admin`) |
 | Sekrety crona i webhooka | `web/lib/machine.ts` | `python/app/machine.py` |

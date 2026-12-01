@@ -52,11 +52,12 @@ MAX_PROFILE_FACTS = 20
 """Najwięcej faktów w profilu użytkownika: profil trafia do instrukcji przy każdym kroku agenta."""
 
 MAX_TOKENS_PER_REPLY = _positive_int("MAX_TOKENS_PER_REPLY", 20_000)
-"""Najwięcej tokenów na jedną odpowiedź agenta (suma wszystkich kroków). Po przekroczeniu agent
-nie może już wołać narzędzi i kończy odpowiedzią tekstem (agent.py: must_answer_now)."""
+"""Próg tokenów na jedną odpowiedź agenta (suma wszystkich kroków). Po przekroczeniu agent robi jeszcze
+jeden krok bez narzędzi (agent.py: must_answer_now), żeby odpowiedzieć tekstem, a ten krok wysyła modelowi
+całą rozmowę jeszcze raz: jedna odpowiedź może więc kosztować mniej więcej dwa razy tyle."""
 
 RATE_LIMIT_PER_HOUR = _positive_int("RATE_LIMIT_PER_HOUR", 50)
-"""Limit wywołań modelu (odpowiedzi, misje, podsumowania) na godzinę na osobę (lekcja 10)."""
+"""Limit wywołań modelu (odpowiedzi, misje, podsumowania, obrazy; bez embeddingów) na godzinę na osobę (lekcja 10)."""
 
 DAILY_TOKEN_LIMIT = _positive_int("DAILY_TOKEN_LIMIT", 10_000)
 """Limit tokenów na dzień na osobę, od północy czasu polskiego (lekcja 10)."""

@@ -3,7 +3,7 @@ import { isModelConfigured } from "@/agent/model";
 import { MAX_EMAILS, MAX_EMAIL_CHARS, splitEmails, triageEmails } from "@/agent/triage";
 import { limitBlock, requireUser } from "@/lib/guards";
 import { jsonError } from "@/lib/http";
-import { supabaseKnowledge } from "@/lib/knowledge";
+import { supabaseKnowledge } from "@/lib/knowledge-search";
 import { logUsage } from "@/lib/limits";
 
 // POST /api/triage { text }: sortuje maile i przygotowuje szkice odpowiedzi (lekcja 8).

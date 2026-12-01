@@ -102,7 +102,7 @@ revoke update, delete on public.usage_log from authenticated;
 grant select, insert on public.usage_log to authenticated;
 
 -- Stan limitów zalogowanej osoby jednym zapytaniem:
--- ile wywołań modelu (odpowiedzi czatu i podsumowań) od hour_start, ile tokenów
+-- ile wywołań modelu (odpowiedzi, misji, podsumowań, obrazów; bez embeddingów) od hour_start, ile tokenów
 -- od day_start i kiedy było najstarsze wywołanie z ostatniej godziny
 -- (od niego liczymy, kiedy limit puści).
 -- security invoker = funkcja działa z prawami osoby, więc RLS nadal obowiązuje.
@@ -113,10 +113,12 @@ stable
 security invoker
 set search_path = ''
 as $$
+  -- Limit godzinowy liczy wiadomości, misje, podsumowania i obrazy. Embeddingi (wyszukiwanie w bazie
+  -- wiedzy, triage, dodawanie dokumentów) to części tych zadań: liczą się tylko do tokenów dziennych.
   select
-    count(*) filter (where u.created_at >= hour_start),
+    count(*) filter (where u.created_at >= hour_start and u.kind <> 'embedding'),
     coalesce(sum(u.input_tokens::bigint + u.output_tokens::bigint) filter (where u.created_at >= day_start), 0)::bigint,
-    min(u.created_at) filter (where u.created_at >= hour_start)
+    min(u.created_at) filter (where u.created_at >= hour_start and u.kind <> 'embedding')
   from public.usage_log u
   where u.user_id = (select auth.uid())
     and u.created_at >= least(hour_start, day_start);
