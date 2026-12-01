@@ -40,8 +40,3 @@ async def embed_many(texts: list[str]) -> tuple[list[list[float]], int]:
         raise EmbeddingError("Model embeddingów zwrócił niepełny wynik.")
     usage = data.get("usage") or {}
     return vectors, int(usage.get("prompt_tokens") or usage.get("total_tokens") or 0)
-
-
-async def embed(text: str) -> list[float]:
-    vectors, _ = await embed_many([text])
-    return vectors[0]

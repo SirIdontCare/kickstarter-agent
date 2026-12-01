@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-from app.agent.config import MAX_IMAGE_CHARS
+from app.agent.config import MAX_PHOTOS_CHARS
 from app.agent.security import INPUT_REJECTED_MESSAGE
 from app.chats import save_chat
 from app.messages import IMAGE_PLACEHOLDER, strip_heavy_parts
-from app.routes.chat import ChatRequestError, check_chat_request
+from app.routes.chat import PHOTOS_TOO_BIG, ChatRequestError, check_chat_request
 
 from .conftest import CHAT_ID, user_message
 
@@ -65,13 +65,16 @@ def test_zdjecie_w_ostatniej_wiadomosci_zostaje_starsze_to_tekst() -> None:
     assert "AAAA" not in request.light_text  # rozmiar i szacunek tokenów liczymy bez zdjęć
 
 
-def test_zdjecia_tylko_jpg_png_webp_do_3_sztuk_i_4_mb() -> None:
+def test_zdjecia_tylko_jpg_png_webp_do_3_sztuk_i_razem_do_limitu() -> None:
     assert "jpg, png albo webp" in rejected({"id": CHAT_ID, "messages": [photo("a", "image/gif", "data:image/gif;base64,AA")]}).message
     # Adres z innym typem niż część "file" (model dostałby inny plik niż zdjęcie).
     rejected({"id": CHAT_ID, "messages": [photo("a", "image/png", "data:application/pdf;base64,AA")]})
     rejected({"id": CHAT_ID, "messages": [photo("a", "image/png", "https://example.com/kot.png")]})
-    big = "data:image/png;base64," + "A" * MAX_IMAGE_CHARS
-    assert "za duże" in rejected({"id": CHAT_ID, "messages": [photo("a", url=big)]}).message
+    # Zdjęcia razem: Vercel przyjmuje zapytanie najwyżej 4,5 MB.
+    half = {"type": "file", "mediaType": "image/png", "url": "data:image/png;base64," + "A" * (MAX_PHOTOS_CHARS // 2)}
+    three_halves = {"id": "a", "role": "user", "parts": [half, half, half]}
+    assert rejected({"id": CHAT_ID, "messages": [three_halves]}).message == PHOTOS_TOO_BIG
+    assert check_chat_request({"id": CHAT_ID, "messages": [{"id": "a", "role": "user", "parts": [half]}]})
     four = {"id": "a", "role": "user", "parts": [photo("x")["parts"][0]] * 4}
     assert "Najwyżej 3" in rejected({"id": CHAT_ID, "messages": [four]}).message
     only_photo = {"id": "a", "role": "user", "parts": [photo("x")["parts"][0]]}
@@ -124,6 +127,16 @@ def test_rozmowa_po_zatwierdzeniu_konczy_sie_wiadomoscia_agenta() -> None:
         ],
     }
     assert check_chat_request({"id": CHAT_ID, "messages": [user_message("Zapisz: x"), approved]})
+
+
+def test_po_zatwierdzeniu_model_nadal_widzi_zdjecie_z_ostatniej_wiadomosci_uzytkownika() -> None:
+    waiting = {"id": "b", "role": "assistant", "parts": [{"type": "text", "text": "Czekam na zatwierdzenie."}]}
+    request = check_chat_request({"id": CHAT_ID, "messages": [photo("a"), waiting]})
+    first, _ = request.run_input.messages
+    assert first.parts[0].type == "file"
+    # Zdjęcia z tej wiadomości też są sprawdzane.
+    bad = photo("a", "image/png", "data:application/pdf;base64,AA")
+    rejected({"id": CHAT_ID, "messages": [bad, waiting]})
 
 
 def generated_image_message(obraz: str | None) -> dict[str, Any]:

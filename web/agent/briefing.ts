@@ -124,7 +124,8 @@ export function validateEvent(body: unknown): { event: WebhookEvent } | { error:
 }
 
 export async function reactToEvent(event: WebhookEvent, now: Date, model: LanguageModel = chatModel()): Promise<BriefingDraft> {
-  const instruction = EVENT_INSTRUCTIONS[event.type] ?? DEFAULT_EVENT_INSTRUCTION;
+  // Object.hasOwn: typ "constructor" albo "toString" nie może trafić na funkcje wbudowane w każdy obiekt.
+  const instruction = Object.hasOwn(EVENT_INSTRUCTIONS, event.type) ? EVENT_INSTRUCTIONS[event.type] : DEFAULT_EVENT_INSTRUCTION;
   const { text, usage } = await generateText({
     model,
     instructions:

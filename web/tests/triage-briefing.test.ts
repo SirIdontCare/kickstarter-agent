@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { briefingStatus, createMorningBriefing, validateEvent, type BriefingData } from "@/agent/briefing";
+import { briefingStatus, createMorningBriefing, reactToEvent, validateEvent, type BriefingData } from "@/agent/briefing";
 import { splitEmails, triageEmails } from "@/agent/triage";
 import { memoryKnowledge } from "@/lib/memory-stores";
 import { FIXED_NOW, mockModel, routedModel, text } from "./helpers";
@@ -68,4 +68,16 @@ test("webhook: sprawdzanie kształtu zdarzenia", () => {
   assert.ok("error" in validateEvent({ event_id: "", type: "x", data: {} }));
   assert.ok("error" in validateEvent({ event_id: "evt-1", type: "x", data: [] }));
   assert.ok("error" in validateEvent(null));
+});
+
+test("webhook: typ zdarzenia „constructor” dostaje instrukcję ogólną, a nie kod funkcji", async () => {
+  const prompts: string[] = [];
+  const model = routedModel((prompt) => (prompts.push(prompt), "Notatka."));
+  for (const type of ["constructor", "toString", "nowe_zamowienie"]) {
+    await reactToEvent({ event_id: "evt-1", type, data: {} }, FIXED_NOW, model);
+  }
+  for (const prompt of prompts) {
+    assert.match(prompt, /Przyszło zdarzenie z innego systemu/);
+    assert.doesNotMatch(prompt, /native code|function/);
+  }
 });

@@ -11,10 +11,13 @@ output_type=[str, DeferredToolRequests]: agent kończy albo zwykłą odpowiedzi�
 albo prośbą o zatwierdzenie narzędzia (requires_approval=True w tools.py).
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from pydantic_ai import Agent, DeferredToolRequests, RunContext, UsageLimits
-from pydantic_ai.capabilities import NativeTool, PrepareTools
+from pydantic_ai.capabilities import AbstractCapability, NativeTool
 from pydantic_ai.native_tools import WebSearchTool
-from pydantic_ai.tools import ToolDefinition
+from pydantic_ai.settings import ModelSettings
 
 from .config import MAX_STEPS, MAX_TOKENS_PER_REPLY, MODEL_ID
 from .instructions import INSTRUCTIONS
@@ -26,15 +29,29 @@ def token_budget_reached(ctx: RunContext[AgentDeps]) -> bool:
     return ctx.usage.total_tokens >= MAX_TOKENS_PER_REPLY
 
 
-def tools_within_budget(ctx: RunContext[AgentDeps], tool_defs: list[ToolDefinition]) -> list[ToolDefinition]:
-    """Po wyczerpaniu budżetu tokenów model nie dostaje narzędzi, więc kończy odpowiedzią tekstem.
-    Odpowiedź nie przepada (w wersji web pętlę kończy stopWhen: tokenBudgetReached)."""
-    return [] if token_budget_reached(ctx) else tool_defs
+def must_answer_now(ctx: RunContext[AgentDeps]) -> bool:
+    """Czy to ostatni krok tej odpowiedzi: ostatni dozwolony (MAX_STEPS) albo budżet tokenów się wyczerpał.
+    Wtedy model nie może wołać narzędzi, więc odpowiada tekstem z tym, co zdążył ustalić
+    (jak prepareStep w web/agent/agent.ts)."""
+    return ctx.usage.requests >= MAX_STEPS - 1 or token_budget_reached(ctx)
 
 
-def search_within_budget(ctx: RunContext[AgentDeps]) -> WebSearchTool | None:
-    """Wyszukiwanie w internecie też tylko w ramach budżetu (każde wyszukanie kosztuje)."""
-    return None if token_budget_reached(ctx) else wyszukiwanie(ctx)
+@dataclass
+class TextOnLastStep(AbstractCapability[AgentDeps]):
+    """W ostatnim kroku (must_answer_now) model nie może wołać narzędzi (tool_choice="none"), więc odpowiedź
+    zawsze kończy się tekstem, a nie samą kartą narzędzia. Opisy narzędzi zostają w zapytaniu: część
+    dostawców odrzuca rozmowę z wywołaniami narzędzi, gdy w zapytaniu nie ma ich opisu."""
+
+    def get_model_settings(self) -> Callable[[RunContext[AgentDeps]], ModelSettings]:
+        def settings(ctx: RunContext[AgentDeps]) -> ModelSettings:
+            return ModelSettings(tool_choice="none") if must_answer_now(ctx) else ModelSettings()
+
+        return settings
+
+
+def search_unless_last_step(ctx: RunContext[AgentDeps]) -> WebSearchTool | None:
+    """Wyszukiwanie w internecie też nie w ostatnim kroku (każde wyszukanie kosztuje)."""
+    return None if must_answer_now(ctx) else wyszukiwanie(ctx)
 
 
 agent = Agent(
@@ -47,15 +64,15 @@ agent = Agent(
     tools=TOOLS,
     capabilities=[
         # Wyszukiwanie w internecie wykonuje OpenRouter; włącza je AgentDeps.web_search.
-        NativeTool(search_within_budget),
-        # Przed każdym krokiem: czy odpowiedź mieści się jeszcze w budżecie tokenów.
-        PrepareTools(tools_within_budget),
+        NativeTool(search_unless_last_step),
+        # Przed każdym krokiem: czy to jeszcze nie ostatni krok i czy mieści się w budżecie tokenów.
+        TextOnLastStep(),
     ],
     # Model łączy się dopiero przy pierwszej rozmowie: testy i serwer startują bez klucza.
     defer_model_check=True,
 )
 
 USAGE_LIMITS = UsageLimits(request_limit=MAX_STEPS)
-"""Koniec pętli: najwyżej MAX_STEPS wywołań modelu na jedną odpowiedź. Po przekroczeniu Pydantic AI
-przerywa pracę (UsageLimitExceeded), a czat pokazuje komunikat. Budżet tokenów (MAX_TOKENS_PER_REPLY)
-pilnuje tools_within_budget: nie przerywa odpowiedzi, tylko zabiera narzędzia."""
+"""Bezpiecznik: najwyżej MAX_STEPS wywołań modelu na jedną odpowiedź. Ostatni krok i tak jest bez narzędzi
+(must_answer_now), więc ten limit przerywa pracę (UsageLimitExceeded, komunikat w czacie) tylko wtedy,
+gdy model mimo to próbuje wołać narzędzia."""

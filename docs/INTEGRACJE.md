@@ -32,10 +32,11 @@ Automat:
    | Codex | `.codex/config.toml` |
    | Antigravity | `.agents/mcp_config.json` |
 
-4. sprawdza, czy skille są tam, gdzie szuka ich każdy agent: `.agents/skills` (Codex, Antigravity) i `.claude/skills` (Claude Code);
+   Gdy plik już jest, automat zmienia w nim tylko swoje serwery (supabase, vercel, github, context7, playwright). Serwery i ustawienia dopisane przez Ciebie zostają, a poprzednia wersja pliku czeka obok jako `.bak`;
+4. sprawdza, czy skille są tam, gdzie szuka ich każdy agent: `.agents/skills` (Codex, Antigravity) i `.claude/skills` (Claude Code). Wzorem jest `.agents/skills`: nieaktualną kopię w `.claude/skills` automat przenosi do `.claude/skills.bak` i kopiuje wzór na nowo;
 5. pokazuje, gdzie się zalogować.
 
-Te pliki nie trafiają na GitHuba (są w `.gitignore`), bo zależą od komputera. Na nowym komputerze po prostu uruchom automat ponownie. Sprawdzenie w każdej chwili, bez zmian w plikach:
+Te pliki (i kopie `.bak`) nie trafiają na GitHuba (są w `.gitignore`), bo zależą od komputera. Na nowym komputerze po prostu uruchom automat ponownie. Sprawdzenie w każdej chwili, bez zmian w plikach:
 
 ```bash
 node setup/integracje.mjs --sprawdz

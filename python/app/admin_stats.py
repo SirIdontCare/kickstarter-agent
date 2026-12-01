@@ -30,6 +30,12 @@ async def rpc_rows(db: AsyncPostgrestClient, name: str, params: dict[str, Any]) 
     return [data] if data else []
 
 
+def next_day_start(day_start: datetime) -> datetime:
+    """Następna północ w strefie TIME_ZONE (wtedy odnawia się limit dzienny), w UTC. Doba w dniu zmiany
+    czasu ma 23 albo 25 godzin, więc liczymy północ dnia, w którym jest day_start + 36 godzin."""
+    return start_of_day(day_start + timedelta(hours=36)).astimezone(timezone.utc)
+
+
 def _round_half_up(value: float) -> int:
     """Zaokrąglenie jak w JavaScript (Math.round): 84,5 → 85. Zwykłe round() w Pythonie dałoby 84."""
     return math.floor(value + 0.5)
@@ -39,8 +45,7 @@ async def security_overview(db: AsyncPostgrestClient, now: datetime | None = Non
     """Panel bezpieczeństwa: ostatnie zdarzenia, alerty i osoby z największym zużyciem od północy."""
     now = now or datetime.now(timezone.utc)
     day_start = start_of_day(now)
-    # Jak w wersji web: 24 godziny po północy (w dniu zmiany czasu to północ ± godzina).
-    reset_at = day_start.astimezone(timezone.utc) + timedelta(hours=24)
+    reset_at = next_day_start(day_start)
 
     events, usage = await asyncio.gather(
         rpc_rows(db, "admin_security_events", {"limit_count": 50}),

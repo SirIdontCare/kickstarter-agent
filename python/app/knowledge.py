@@ -10,9 +10,12 @@ import json
 import re
 
 from postgrest import AsyncPostgrestClient
+from pydantic_ai import RunUsage
 
-from .agent.embeddings import EmbeddingError, embed, embed_many
+from .agent.config import EMBEDDING_MODEL_ID
+from .agent.embeddings import EmbeddingError, embed_many
 from .agent.stores import KnowledgeChunk
+from .limits import estimate_tokens, record_usage
 
 MAX_TITLE = 200
 MAX_CONTENT = 20_000
@@ -99,13 +102,21 @@ async def delete_document(admin: AsyncPostgrestClient, document_id: int) -> None
 
 
 class SupabaseKnowledge:
-    """Wyszukiwanie po znaczeniu jako zalogowana osoba: embedding pytania → kb_match → najbliższe fragmenty."""
+    """Wyszukiwanie po znaczeniu jako zalogowana osoba: embedding pytania → kb_match → najbliższe fragmenty.
+    Embedding pytania to też wywołanie modelu: zapisujemy jego zużycie (rodzaj "embedding"), także po błędzie."""
 
     def __init__(self, db: AsyncPostgrestClient) -> None:
         self.db = db
 
     async def search(self, question: str) -> list[KnowledgeChunk]:
-        vector = await embed(question)
+        tokens = 0
+        try:
+            vectors, tokens = await embed_many([question])
+        finally:
+            await record_usage(
+                self.db, "embedding", RunUsage(input_tokens=tokens), estimate_tokens(question), model=EMBEDDING_MODEL_ID
+            )
+        vector = vectors[0]
         result = await self.db.rpc(
             "kb_match", {"query_embedding": json.dumps(vector), "match_count": MATCH_COUNT}
         ).execute()

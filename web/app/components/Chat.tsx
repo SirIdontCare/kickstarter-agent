@@ -1,11 +1,13 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
+import { DefaultChatTransport, lastAssistantMessageIsCompleteWithApprovalResponses, type FileUIPart } from "ai";
 import { useEffect, useRef, useState } from "react";
 import type { AgentUIMessage } from "@/agent/agent";
 import { MAX_MESSAGE_CHARS, SUGGESTIONS, WELCOME } from "@/agent/config";
 import { errorText, fetchSummary, type Summary } from "@/lib/api-client";
+import { stripHeavyParts } from "@/lib/messages";
+import { PHOTO_TYPES, preparePhotos } from "@/lib/photos";
 import MessageView from "./MessageView";
 import SummaryCard from "./SummaryCard";
 
@@ -13,7 +15,8 @@ import SummaryCard from "./SummaryCard";
 // JEDNA ROZMOWA. useChat wysyła wiadomości do POST /api/chat
 // (numer rozmowy + wszystkie wiadomości) i odbiera odpowiedź na żywo.
 // Po kliknięciu "Zatwierdź"/"Odrzuć" przy narzędziu rozmowa wraca
-// do serwera sama (sendAutomaticallyWhen). Zdjęcie dołączasz przyciskiem 📎.
+// do serwera sama (sendAutomaticallyWhen). Zdjęcie dołączasz przyciskiem 📎
+// (przeglądarka zmniejsza je przed wysłaniem: lib/photos.ts).
 // ============================================================
 
 type Props = {
@@ -22,50 +25,82 @@ type Props = {
   onSaved: () => void; // po odpowiedzi agenta odświeżamy listę rozmów
 };
 
-const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
-const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
-
 export default function Chat({ chatId, initialMessages, onSaved }: Props) {
   const [input, setInput] = useState("");
-  const [files, setFiles] = useState<FileList | null>(null);
+  const [files, setFiles] = useState<FileUIPart[] | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const [notice, setNotice] = useState("");
   const [summary, setSummary] = useState<Summary | null>(null);
   const [summaryState, setSummaryState] = useState<"idle" | "loading" | string>("idle");
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const messagesRef = useRef<AgentUIMessage[]>(initialMessages);
 
-  const { messages, sendMessage, status, error, stop, clearError, addToolApprovalResponse } = useChat<AgentUIMessage>({
-    id: chatId,
-    messages: initialMessages,
-    transport: new DefaultChatTransport({ api: "/api/chat" }),
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    onFinish: () => onSaved(),
-  });
-
+  const { messages, setMessages, sendMessage, status, error, stop, clearError, addToolApprovalResponse } =
+    useChat<AgentUIMessage>({
+      id: chatId,
+      messages: initialMessages,
+      transport: new DefaultChatTransport({
+        api: "/api/chat",
+        // Zdjęcia idą tylko z ostatniej wiadomości użytkownika, a wygenerowane obrazy bez danych:
+        // inaczej po kilku zdjęciach rozmowa przekroczyłaby 4,5 MB, a tyle najwyżej przyjmuje Vercel.
+        prepareSendMessagesRequest: ({ id, messages: all, body, trigger, messageId }) => ({
+          body: { ...body, id, messages: stripHeavyParts(all, true), trigger, messageId },
+        }),
+      }),
+      sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+      onFinish: () => onSaved(),
+      onError: () => restoreRejectedMessage(),
+    });
   const busy = status === "submitted" || status === "streaming";
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages, status]);
 
-  function pickFiles(list: FileList | null) {
+  /**
+   * Serwer nie przyjął wiadomości (filtr wejścia, limit, za duże zdjęcia, brak sieci): wiadomość
+   * znika z rozmowy i wraca do pola tekstowego. Gdyby została, serwer odrzucałby każdą następną,
+   * bo za każdym razem dostaje całą rozmowę. Błąd w trakcie odpowiedzi agenta niczego nie usuwa.
+   */
+  function restoreRejectedMessage() {
+    const current = messagesRef.current;
+    const last = current.at(-1);
+    if (!last || last.role !== "user") return;
+    setMessages(current.slice(0, -1));
+    const text = last.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+    const photos = last.parts.filter((part): part is FileUIPart => part.type === "file");
+    setInput((typed) => typed || text);
+    if (photos.length) setFiles((picked) => picked ?? photos);
+  }
+
+  async function pickFiles(list: FileList | null) {
     setNotice("");
-    if (list && [...list].some((file) => file.size > MAX_IMAGE_BYTES)) {
-      setNotice("Zdjęcie jest za duże (najwyżej 3 MB).");
-      return;
+    if (!list || list.length === 0) return;
+    setPreparing(true);
+    const prepared = await preparePhotos(list);
+    setPreparing(false);
+    if (fileRef.current) fileRef.current.value = ""; // ten sam plik można wybrać jeszcze raz
+    if (prepared.ok) setFiles(prepared.files);
+    else {
+      setFiles(null);
+      setNotice(prepared.error);
     }
-    setFiles(list && list.length ? list : null);
   }
 
   function send(text: string) {
     const trimmed = text.trim();
-    if ((!trimmed && !files) || busy) return;
+    if ((!trimmed && !files) || busy || preparing) return;
     clearError();
+    setNotice("");
     setSummary(null);
     void sendMessage(files ? { text: trimmed, files } : { text: trimmed });
     setInput("");
     setFiles(null);
-    if (fileRef.current) fileRef.current.value = "";
   }
 
   async function summarize() {
@@ -130,12 +165,19 @@ export default function Chat({ chatId, initialMessages, onSaved }: Props) {
         <input
           ref={fileRef}
           type="file"
-          accept={IMAGE_TYPES}
+          accept={PHOTO_TYPES.join(",")}
           hidden
           multiple
-          onChange={(event) => pickFiles(event.target.files)}
+          onChange={(event) => void pickFiles(event.target.files)}
         />
-        <button type="button" className="ghost attach" onClick={() => fileRef.current?.click()} aria-label="Dołącz zdjęcie" title="Dołącz zdjęcie">
+        <button
+          type="button"
+          className="ghost attach"
+          onClick={() => fileRef.current?.click()}
+          disabled={preparing}
+          aria-label="Dołącz zdjęcie"
+          title="Dołącz zdjęcie"
+        >
           📎{files ? ` ${files.length}` : ""}
         </button>
         <textarea
@@ -148,7 +190,7 @@ export default function Chat({ chatId, initialMessages, onSaved }: Props) {
               send(input);
             }
           }}
-          placeholder={files ? "Zapytaj o zdjęcie…" : "Napisz wiadomość…"}
+          placeholder={preparing ? "Przygotowuję zdjęcie…" : files ? "Zapytaj o zdjęcie…" : "Napisz wiadomość…"}
           maxLength={MAX_MESSAGE_CHARS}
           rows={2}
           aria-label="Wiadomość"
@@ -158,7 +200,7 @@ export default function Chat({ chatId, initialMessages, onSaved }: Props) {
             Zatrzymaj
           </button>
         ) : (
-          <button type="submit" className="primary" disabled={!input.trim() && !files}>
+          <button type="submit" className="primary" disabled={preparing || (!input.trim() && !files)}>
             Wyślij
           </button>
         )}

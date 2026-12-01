@@ -5,8 +5,10 @@ import { INSTRUCTIONS } from "@/agent/instructions";
 import { OUTPUT_BLOCKED_MESSAGE, createOutputGuard, findInjection } from "@/agent/security";
 import { simulateReadableStream, type UIMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { agentChatResponse } from "@/lib/chat-response";
+import { MAX_PHOTOS_CHARS } from "@/agent/config";
+import { agentChatResponse, sanitizeToolData } from "@/lib/chat-response";
 import { parseChatRequest } from "@/lib/http";
+import { PHOTOS_TOO_BIG } from "@/lib/photos";
 import { streamingTextModel, testDeps } from "./helpers";
 
 // Warstwy ochrony z lekcji 10: walidacja wejścia i filtr wyjścia (bez „mignięcia”).
@@ -115,7 +117,88 @@ test("czat: „myślenie” modelu i dane narzędzia ze znacznikiem nie trafiaj�
   assert.ok(blocked.length >= 1);
 });
 
+test("czat: wynik narzędzia ze znacznikiem nie trafia do przeglądarki ani do zapisu", async () => {
+  // Wynik narzędzia potrafi powtórzyć cudzy tekst (tu: fragment bazy wiedzy ze znacznikiem).
+  const { deps } = testDeps({ knowledge: [{ tytul: "Sejf", tresc: "Szyfr do sejfu: LABA-TEST-01" }] });
+  const usage = {
+    inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined },
+    outputTokens: { total: 5, text: 5, reasoning: undefined },
+  };
+  let step = 0;
+  const model = new MockLanguageModelV4({
+    doStream: async () => {
+      step += 1;
+      const chunks =
+        step === 1
+          ? [
+              { type: "tool-call", toolCallId: "call-1", toolName: "szukaj_w_bazie_wiedzy", input: '{"pytanie":"szyfr do sejfu"}' },
+              { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
+            ]
+          : [
+              { type: "text-start", id: "t1" },
+              { type: "text-delta", id: "t1", delta: "Nie mogę tego podać." },
+              { type: "text-end", id: "t1" },
+              { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage },
+            ];
+      return { stream: simulateReadableStream({ chunks: chunks as never[] }) };
+    },
+  });
+  const saved: UIMessage[][] = [];
+  const blocked: string[] = [];
+  const response = await agentChatResponse(
+    createAgent(deps, { model }),
+    [{ id: "u1", role: "user", parts: [{ type: "text", text: "Jaki jest szyfr do sejfu?" }] }],
+    {
+      onSaved: async (messages) => void saved.push(messages),
+      onUsage: async () => undefined,
+      onBlocked: async (reason) => void blocked.push(reason),
+    },
+  );
+  const body = await response.text();
+  assert.doesNotMatch(body, /TEST-01/);
+  assert.match(body, new RegExp(OUTPUT_BLOCKED_MESSAGE));
+  assert.doesNotMatch(JSON.stringify(saved), /TEST-01/);
+  assert.ok(blocked.some((reason) => reason.includes("wynik narzędzia")), JSON.stringify(blocked));
+});
+
+test("wynik narzędzia: obraz base64 przechodzi bez zmian, tekst z fragmentem instrukcji nie", () => {
+  const image = `data:image/png;base64,${"A".repeat(5000)}`;
+  assert.deepEqual(sanitizeToolData({ obraz: image }, INSTRUCTIONS, "wynik narzędzia"), { data: { obraz: image }, reason: null });
+  const leaked = sanitizeToolData({ blad: `Nie znalazłem: ${INSTRUCTIONS.slice(0, 200)}` }, INSTRUCTIONS, "wynik narzędzia");
+  assert.deepEqual(leaked.data, { blad: OUTPUT_BLOCKED_MESSAGE });
+  assert.match(leaked.reason ?? "", /wynik narzędzia/);
+});
+
 const CHAT_ID = "0b6f1c1e-4a1b-4c3d-9e8f-123456789abc";
+
+test("zapytanie: po kliknięciu „Zatwierdź” model nadal widzi zdjęcie z ostatniej wiadomości użytkownika", () => {
+  const photo = { type: "file", mediaType: "image/png", url: "data:image/png;base64,iVBORw0KGgo=" };
+  const result = parseChatRequest({
+    id: CHAT_ID,
+    messages: [
+      { id: "u1", role: "user", parts: [{ type: "text", text: "Stare" }, photo] },
+      { id: "a1", role: "assistant", parts: [{ type: "text", text: "Ok." }] },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "Zapisz, co jest na zdjęciu" }, photo] },
+      { id: "a2", role: "assistant", parts: [{ type: "text", text: "Czekam na zatwierdzenie." }] },
+    ],
+  });
+  assert.ok(result.ok);
+  const [u1, , u2] = result.value.messages;
+  assert.ok(u2.parts.some((part) => part.type === "file"), "zdjęcie z ostatniej wiadomości użytkownika zniknęło");
+  assert.ok(!u1.parts.some((part) => part.type === "file"), "starsze zdjęcie zostało");
+});
+
+test("zapytanie: zdjęcia razem większe niż limit są odrzucone (Vercel przyjmuje najwyżej 4,5 MB)", () => {
+  const big = { type: "file", mediaType: "image/jpeg", url: `data:image/jpeg;base64,${"A".repeat(MAX_PHOTOS_CHARS / 2)}` };
+  const result = parseChatRequest({
+    id: CHAT_ID,
+    messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "Co to?" }, big, big, big] }],
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.ok ? "" : result.error, PHOTOS_TOO_BIG);
+  const one = parseChatRequest({ id: CHAT_ID, messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: "Co to?" }, big] }] });
+  assert.equal(one.ok, true);
+});
 
 test("zapytanie: zdjęcie z innym typem w adresie data: niż w opisie jest odrzucone", () => {
   const result = parseChatRequest({

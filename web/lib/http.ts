@@ -1,8 +1,9 @@
 import type { UIMessage } from "ai";
-import { MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_IMAGE_CHARS, MAX_MESSAGE_CHARS } from "@/agent/config";
+import { MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_MESSAGE_CHARS, MAX_PHOTOS, MAX_PHOTOS_CHARS } from "@/agent/config";
 import { INPUT_REJECTED_MESSAGE, findInjection } from "@/agent/security";
 import { isChatId } from "./chats";
-import { stripHeavyParts } from "./messages";
+import { lastUserIndex, stripHeavyParts } from "./messages";
+import { PHOTOS_TOO_BIG, PHOTO_TYPES } from "./photos";
 
 // ============================================================
 // WSPÓLNE ODPOWIEDZI I SPRAWDZANIE ZAPYTAŃ endpointów /api/*.
@@ -21,8 +22,6 @@ export function forbidden(): Response {
   return jsonError(403, "Brak dostępu.");
 }
 
-export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_IMAGES = 3;
 
 export type ChatRequest = { id: string; messages: UIMessage[] };
 
@@ -49,32 +48,37 @@ export function parseChatRequest(body: unknown): ChatRequestResult {
   });
   if (!wellFormed) return { ok: false, error: "Nieprawidłowy format wiadomości." };
 
-  // Zdjęcia zostają tylko w ostatniej wiadomości; reszta rozmowy bez ciężkich danych.
+  // Zdjęcia zostają tylko w ostatniej wiadomości użytkownika; reszta rozmowy bez ciężkich danych.
   const messages = stripHeavyParts(data.messages as UIMessage[], true);
   // Całą rozmowę przysyła przeglądarka: pilnujemy jej łącznego rozmiaru, nie tylko ostatniej wiadomości.
   if (JSON.stringify(stripHeavyParts(messages, false)).length > MAX_CHAT_CHARS) {
     return { ok: false, error: "Ta rozmowa jest już bardzo długa. Zacznij nową rozmowę." };
   }
 
+  // Zdjęcia sprawdzamy w ostatniej wiadomości użytkownika: to ona trafia do modelu ze zdjęciami,
+  // także po kliknięciu "Zatwierdź", gdy ostatnia wiadomość jest od agenta.
+  const lastUser = messages[lastUserIndex(messages)];
+  const files = lastUser ? lastUser.parts.filter((part) => part.type === "file") : [];
+  if (files.length > MAX_PHOTOS) return { ok: false, error: `Najwyżej ${MAX_PHOTOS} zdjęcia w jednej wiadomości.` };
+  let photosChars = 0;
+  for (const file of files) {
+    if (file.type !== "file") continue;
+    // Adres data: musi mieć ten sam typ co część "file": model dostaje typ z adresu,
+    // więc "image/png" z adresem data:application/pdf przemyciłby inny plik.
+    const url: unknown = file.url;
+    if (
+      !PHOTO_TYPES.includes(file.mediaType) ||
+      typeof url !== "string" ||
+      !(url.startsWith(`data:${file.mediaType};`) || url.startsWith(`data:${file.mediaType},`))
+    ) {
+      return { ok: false, error: "Można dodać tylko zdjęcie jpg, png albo webp." };
+    }
+    photosChars += url.length;
+  }
+  if (photosChars > MAX_PHOTOS_CHARS) return { ok: false, error: PHOTOS_TOO_BIG };
+
   const last = messages[messages.length - 1];
   if (last.role === "user") {
-    const files = last.parts.filter((part) => part.type === "file");
-    if (files.length > MAX_IMAGES) return { ok: false, error: `Najwyżej ${MAX_IMAGES} zdjęcia w jednej wiadomości.` };
-    for (const file of files) {
-      if (file.type !== "file") continue;
-      // Adres data: musi mieć ten sam typ co część "file": model dostaje typ z adresu,
-      // więc "image/png" z adresem data:application/pdf przemyciłby inny plik.
-      const url: unknown = file.url;
-      if (
-        !ALLOWED_IMAGE_TYPES.includes(file.mediaType) ||
-        typeof url !== "string" ||
-        !(url.startsWith(`data:${file.mediaType};`) || url.startsWith(`data:${file.mediaType},`))
-      ) {
-        return { ok: false, error: "Można dodać tylko zdjęcie jpg, png albo webp." };
-      }
-      if (file.url.length > MAX_IMAGE_CHARS) return { ok: false, error: "Zdjęcie jest za duże (najwyżej ok. 3 MB)." };
-    }
-
     const text = textOf(last);
     if (!text && files.length === 0) return { ok: false, error: "Wiadomość jest pusta." };
     if (text.length > MAX_MESSAGE_CHARS) {

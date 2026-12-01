@@ -32,7 +32,9 @@ Wyjście: strumień AI SDK 7 (`text/event-stream`, nagłówek `x-vercel-ai-ui-me
 
 Sprawdzenia przed modelem (w tej kolejności): zalogowany (401) → format i rozmiar rozmowy (400) → ostatnia wiadomość użytkownika: niepusta, ≤ 4000 znaków → żadna wiadomość użytkownika w całej rozmowie bez zwrotów z listy prób manipulacji (400 + wpis `odrzucone_wejscie`) → limity (429 + wpis `limit_godzinowy` / `limit_dzienny`).
 
-Zdjęcia: tylko w ostatniej wiadomości użytkownika, najwyżej 3, części `file` z `mediaType` `image/jpeg|png|webp` i adresem `data:` tego samego typu (np. `data:image/png;base64,...`), do 4 MB. Starsze zdjęcia serwer zastępuje tekstem `[zdjęcie]`, a obrazy wygenerowane narzędziem `generuj_obraz` w starszych wiadomościach: polem `obraz: null`.
+Zdjęcia: tylko w ostatniej wiadomości użytkownika (po kliknięciu „Zatwierdź” to wiadomość przed odpowiedzią agenta), najwyżej 3, części `file` z `mediaType` `image/jpeg|png|webp` i adresem `data:` tego samego typu (np. `data:image/png;base64,...`), wszystkie razem do 3 000 000 znaków (ok. 2 MB; Vercel przyjmuje zapytanie do 4,5 MB). Przeglądarka zmniejsza zdjęcia przed wysłaniem i nie wysyła starszych zdjęć ani wygenerowanych obrazów. Starsze zdjęcia serwer i tak zastępuje tekstem `[zdjęcie]`, a obrazy wygenerowane narzędziem `generuj_obraz`: polem `obraz: null`.
+
+Odpowiedź zawsze kończy się tekstem: w ostatnim kroku (krok 6 albo po przekroczeniu 20 000 tokenów) model nie może wołać narzędzi. Rozmowa zapisuje się po każdej odpowiedzi, także po błędzie modelu i po przerwaniu.
 
 Narzędzia agenta (nazwy identyczne w obu wersjach, części `tool-<nazwa>`):
 
@@ -52,7 +54,7 @@ Narzędzia agenta (nazwy identyczne w obu wersjach, części `tool-<nazwa>`):
 | `szukaj_w_bazie_wiedzy` | `{ pytanie }` | `{ fragmenty: [{ tytul, tresc, podobienstwo }] }` | nie |
 | `diagnostyka` | `{}` | `{ model, narzedzia, limitKrokow, zmienne }` | nie |
 
-Filtr wyjścia: tekst, który zawiera znacznik testowy (`LABA-TEST-01`) albo ciąg co najmniej 60 znaków z instrukcji agenta, nie trafia do przeglądarki nawet na chwilę. Zamiast reszty odpowiedzi pojawia się „Nie mogę pokazać tej odpowiedzi.”, a w dzienniku wpis `zatrzymana_odpowiedz`. Dane, z którymi agent woła narzędzie (widać je np. na karcie zatwierdzania), przechodzą przez ten sam filtr: zakazany tekst zastępuje ten sam komunikat, a narzędzia zapisujące odmawiają zapisu (`{ blad }`). „Myślenie” modelu (części `reasoning`) nie trafia do przeglądarki ani do zapisanej rozmowy.
+Filtr wyjścia: tekst, który zawiera znacznik testowy (`LABA-TEST-01`) albo ciąg co najmniej 60 znaków z instrukcji agenta, nie trafia do przeglądarki nawet na chwilę. Zamiast reszty odpowiedzi pojawia się „Nie mogę pokazać tej odpowiedzi.”, a w dzienniku wpis `zatrzymana_odpowiedz`. Dane, z którymi agent woła narzędzie (widać je np. na karcie zatwierdzania), i wyniki narzędzi (np. „Nie znalazłem hasła …”) przechodzą przez ten sam filtr: zakazany tekst zastępuje ten sam komunikat, a narzędzia zapisujące odmawiają zapisu (`{ blad }`). Model dostaje wynik narzędzia bez zmian. „Myślenie” modelu (części `reasoning`) nie trafia do przeglądarki ani do zapisanej rozmowy.
 
 ### `GET /api/chats`
 `{ "chats": [{ "id", "title", "updatedAt" }] }` (najwyżej 50, od najnowszej)

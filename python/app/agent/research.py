@@ -138,8 +138,16 @@ def sources_from_messages(messages: Sequence[ModelMessage]) -> list[Source]:
             if not isinstance(url, str) or not re.match(r"^https?://", url) or url in seen:
                 continue
             tytul = title.strip() if isinstance(title, str) else ""
-            seen[url] = Source(nr=len(seen) + 1, tytul=tytul or urlparse(url).hostname or url, url=url)
+            seen[url] = Source(nr=len(seen) + 1, tytul=tytul or _host_of(url), url=url)
     return list(seen.values())[:MAX_SOURCES]
+
+
+def _host_of(url: str) -> str:
+    """Nazwa strony z adresu (do podpisu źródła bez tytułu); zepsuty adres zostaje jak jest."""
+    try:
+        return urlparse(url).hostname or url
+    except ValueError:
+        return url
 
 
 # ---------- Krok 1 i krok 2 ----------
@@ -149,7 +157,12 @@ def web_researcher(model: Model | None = None) -> Researcher:
     """Krok 1 naprawdę: model z wyszukiwarką pisze notatki, a my zbieramy źródła."""
 
     async def research(zadanie: str) -> ResearchResult:
-        result = await research_agent.run(zadanie, model=model, usage_limits=RESEARCH_LIMITS)
+        # Pydantic AI dolicza tokeny do `usage` na bieżąco: po błędzie zostaje w nim to, co już zużyte.
+        usage = RunUsage()
+        try:
+            result = await research_agent.run(zadanie, model=model, usage_limits=RESEARCH_LIMITS, usage=usage)
+        except Exception as error:
+            raise ResearchError(usage) from error
         return ResearchResult(
             notatki=result.output,
             zrodla=sources_from_messages(result.new_messages()),
@@ -157,6 +170,26 @@ def web_researcher(model: Model | None = None) -> Researcher:
         )
 
     return research
+
+
+class ResearchError(Exception):
+    """Wyszukiwanie się nie udało, ale część kroków zdążyła zużyć tokeny: usage trafia do licznika misji."""
+
+    def __init__(self, usage: RunUsage) -> None:
+        super().__init__("Wyszukiwanie w internecie się nie udało.")
+        self.usage = usage
+
+
+async def research_into(research: Researcher, zadanie: str, meter: RunUsage | None) -> ResearchResult:
+    """Krok 1 w misji: wyszukiwanie i dopisanie jego zużycia do licznika misji, także gdy wyszukiwanie
+    się nie uda (ResearchError niesie zużycie kroków, które zdążyły się wykonać)."""
+    try:
+        result = await research(zadanie)
+    except ResearchError as error:
+        add_into(meter, error.usage)
+        raise
+    add_into(meter, result.usage)
+    return result
 
 
 def source_list(research: ResearchResult) -> str:

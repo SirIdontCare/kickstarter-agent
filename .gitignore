@@ -20,3 +20,6 @@ __pycache__/
 .mcp.json
 .codex/
 .agents/mcp_config.json
+# Kopie zapasowe automatu (mogą zawierać Twoje własne serwery MCP z tokenami)
+*.bak
+.claude/skills.bak/

@@ -28,16 +28,25 @@ export type ChatResponseHooks = {
   onBlocked?: (reason: string) => Promise<void>;
 };
 
+/** Obraz zapisany jako base64 (np. z generuj_obraz): w tych znakach nie ma ani znacznika, ani zdań instrukcji. */
+const BASE64_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]*$/;
+
 /**
- * Dane narzędzia bez zakazanej treści: każdy tekst ze znacznikiem testowym albo fragmentem
+ * Dane albo wynik narzędzia bez zakazanej treści: każdy tekst ze znacznikiem testowym albo fragmentem
  * instrukcji zamieniamy na komunikat. Zwraca oczyszczone dane i powód (albo null).
+ * where = co sprawdzamy, do dziennika bezpieczeństwa ("dane narzędzia", "wynik narzędzia").
  */
-export function sanitizeToolInput(input: unknown, instructions: string): { input: unknown; reason: string | null } {
+export function sanitizeToolData(
+  data: unknown,
+  instructions: string,
+  where = "dane narzędzia",
+): { data: unknown; reason: string | null } {
   let reason: string | null = null;
   const clean = (value: unknown): unknown => {
     if (typeof value === "string") {
+      if (BASE64_IMAGE.test(value)) return value;
       const leak = findLeak(value, instructions);
-      if (leak) reason ??= `${leak} (dane narzędzia)`;
+      if (leak) reason ??= `${leak} (${where})`;
       return leak ? OUTPUT_BLOCKED_MESSAGE : value;
     }
     if (Array.isArray(value)) return value.map(clean);
@@ -46,15 +55,17 @@ export function sanitizeToolInput(input: unknown, instructions: string): { input
     }
     return value;
   };
-  const result = clean(input);
-  return reason ? { input: result, reason } : { input, reason: null };
+  const result = clean(data);
+  return reason ? { data: result, reason } : { data, reason: null };
 }
 
 /**
  * Filtr wyjścia na żywo: każdy kawałek tekstu przechodzi przez strażnika (agent/security.ts),
  * który przepuszcza tekst z opóźnieniem i odcina resztę po wykryciu zakazanej treści.
- * Dane, z którymi agent woła narzędzia, też są widoczne (np. na karcie zatwierdzania),
- * więc sprawdzamy je w całości, zanim trafią do przeglądarki; kawałków na żywo nie wysyłamy.
+ * Dane, z którymi agent woła narzędzia, i wyniki narzędzi też są widoczne (karta narzędzia
+ * w czacie, zapisana rozmowa), więc sprawdzamy je w całości, zanim trafią do przeglądarki;
+ * kawałków danych na żywo nie wysyłamy. Wynik narzędzia potrafi powtórzyć to, o co prosił model
+ * (np. „Nie znalazłem hasła …”). Model dostaje wynik bez zmian: filtr pilnuje tylko tego, co widzi osoba.
  */
 export function outputGuardTransform<TOOLS extends ToolSet>(
   instructions: string,
@@ -66,14 +77,23 @@ export function outputGuardTransform<TOOLS extends ToolSet>(
       transform(part, controller) {
         if (part.type === "tool-input-delta") return;
         if (part.type === "tool-call" || part.type === "tool-error") {
-          const { input, reason } = sanitizeToolInput(part.input, instructions);
+          const { data: input, reason } = sanitizeToolData(part.input, instructions);
           if (reason) onBlocked(reason);
           controller.enqueue(reason ? ({ ...part, input } as typeof part) : part);
           return;
         }
         if (part.type === "tool-approval-request") {
-          const { input, reason } = sanitizeToolInput(part.toolCall.input, instructions);
+          const { data: input, reason } = sanitizeToolData(part.toolCall.input, instructions);
           controller.enqueue(reason ? ({ ...part, toolCall: { ...part.toolCall, input } } as typeof part) : part);
+          return;
+        }
+        if (part.type === "tool-result") {
+          const input = sanitizeToolData(part.input, instructions);
+          const output = sanitizeToolData(part.output, instructions, "wynik narzędzia");
+          if (output.reason) onBlocked(output.reason);
+          controller.enqueue(
+            input.reason || output.reason ? ({ ...part, input: input.data, output: output.data } as typeof part) : part,
+          );
           return;
         }
         if (part.type === "text-delta") {

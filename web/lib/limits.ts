@@ -54,6 +54,14 @@ export function startOfDay(now: Date, timeZone: string = TIME_ZONE): Date {
   return new Date(guess - zoneOffsetMs(new Date(guess), timeZone));
 }
 
+/**
+ * Następna północ w strefie TIME_ZONE (wtedy odnawia się limit dzienny). Doba w dniu zmiany czasu
+ * ma 23 albo 25 godzin, więc liczymy północ dnia, w którym jest dayStart + 36 godzin.
+ */
+export function nextDayStart(dayStart: Date, timeZone: string = TIME_ZONE): Date {
+  return startOfDay(new Date(dayStart.getTime() + 36 * HOUR_MS), timeZone);
+}
+
 export async function readUsage(db: SupabaseClient, now: Date): Promise<UsageSnapshot> {
   const { data, error } = await db
     .rpc("usage_status", {

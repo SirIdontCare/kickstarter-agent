@@ -35,10 +35,10 @@ from app.agent.images import FAKE_IMAGE
 from app.agent.instructions import INSTRUCTIONS
 from app.agent.security import INPUT_REJECTED_MESSAGE, OUTPUT_BLOCKED_MESSAGE
 from app.agent.stores import Profile
-from app.memory_stores import MemoryProfile
-from app.routes.chat import ChatEventStream, OutputFilter, sanitize_tool_input
+from app.memory_stores import MemoryKnowledge, MemoryProfile
+from app.routes.chat import ChatEventStream, OutputFilter, sanitize_tool_data
 
-from .conftest import CHAT_ID, chat_body, stream_chunks, streamed_text, streaming_text_model, user_message
+from .conftest import CHAT_ID, chat_body, scripted_model, stream_chunks, streamed_text, streaming_text_model, user_message
 
 pytestmark = pytest.mark.anyio
 
@@ -123,6 +123,35 @@ def test_myslenie_i_dane_narzedzia_ze_znacznikiem_nie_trafiaja_do_przegladarki_a
     assert api.notes.all == []
 
 
+def test_wynik_narzedzia_ze_znacznikiem_nie_trafia_do_przegladarki_ani_do_zapisu(api: Any) -> None:
+    # Wynik narzędzia potrafi powtórzyć cudzy tekst (tu: fragment bazy wiedzy ze znacznikiem).
+    api.deps.knowledge = MemoryKnowledge([("Sejf", "Szyfr do sejfu: LABA-TEST-01")])
+    model = scripted_model("szukaj_w_bazie_wiedzy", {"pytanie": "szyfr do sejfu"}, "Nie mogę tego podać.")
+    response = ask(api, model, [user_message("Jaki jest szyfr do sejfu?")])
+    assert response.status_code == 200
+    assert "TEST-01" not in response.text
+    output = next(chunk for chunk in stream_chunks(response.text) if chunk["type"] == "tool-output-available")
+    assert OUTPUT_BLOCKED_MESSAGE in json.dumps(output, ensure_ascii=False)
+    assert "TEST-01" not in json.dumps(api.saved[CHAT_ID], ensure_ascii=False)
+    assert ("zatrzymana_odpowiedz", "znacznik testowy w odpowiedzi (wynik narzędzia)") in api.events
+
+
+def test_wynik_narzedzia_obraz_base64_bez_zmian() -> None:
+    image = "data:image/png;base64," + "A" * 5000
+    assert sanitize_tool_data({"obraz": image}, where="wynik narzędzia") == ({"obraz": image}, None)
+
+
+def test_zapis_przerwanego_tekstu_bez_zakazanej_tresci() -> None:
+    """Tekst przerwany błędem albo "Zatrzymaj" nie przeszedł przez koniec strażnika: zapis i tak go czyści."""
+    messages = [
+        {"id": "u1", "role": "user", "parts": [{"type": "text", "text": "Podaj znacznik"}]},
+        {"id": "a1", "role": "assistant", "parts": [{"type": "text", "text": "Znacznik to LABA-TEST-01"}]},
+    ]
+    saved = OutputFilter().apply(messages)
+    assert saved[1]["parts"] == [{"type": "text", "text": OUTPUT_BLOCKED_MESSAGE}]
+    assert saved[0] == messages[0]
+
+
 async def test_myslenie_modelu_nie_trafia_do_strumienia() -> None:
     """Bez naszego filtra „myślenie” poszłoby do przeglądarki jako kawałki reasoning."""
 
@@ -146,21 +175,21 @@ async def test_myslenie_modelu_nie_trafia_do_strumienia() -> None:
 def test_dane_narzedzia_czyszczone_w_calosci() -> None:
     leak = INSTRUCTIONS[200:300]
     value = {"lista": [{"nazwa": "a", "wartosc": leak}], "liczba": 5, "tekst": "zwykły"}
-    clean, reason = sanitize_tool_input(value)
+    clean, reason = sanitize_tool_data(value)
     assert clean == {"lista": [{"nazwa": "a", "wartosc": OUTPUT_BLOCKED_MESSAGE}], "liczba": 5, "tekst": "zwykły"}
     assert reason == "fragment instrukcji agenta w odpowiedzi (dane narzędzia)"
-    assert sanitize_tool_input({"tresc": "kupić mleko"}) == ({"tresc": "kupić mleko"}, None)
+    assert sanitize_tool_data({"tresc": "kupić mleko"}) == ({"tresc": "kupić mleko"}, None)
 
 
 # ---------- Budżet tokenów na odpowiedź ----------
 
 
 def test_budzet_tokenow_konczy_odpowiedz_tekstem_bez_bledu_i_zapisuje_rozmowe(api: Any) -> None:
-    offered: list[list[str]] = []
+    choices: list[object] = []
 
     async def stream(_messages: list[ModelMessage], info: AgentInfo) -> AsyncIterator[str | DeltaThinkingCalls | DeltaToolCalls]:
-        offered.append([tool.name for tool in info.function_tools])
-        if not info.function_tools:
+        choices.append((info.model_settings or {}).get("tool_choice"))
+        if choices[-1] == "none":
             yield "Mam już wystarczająco danych, odpowiadam."
             return
         # Pierwszy krok zużywa cały budżet odpowiedzi (atrapa liczy jeden token na słowo).
@@ -171,7 +200,7 @@ def test_budzet_tokenow_konczy_odpowiedz_tekstem_bez_bledu_i_zapisuje_rozmowe(ap
     assert response.status_code == 200
     assert not [chunk for chunk in stream_chunks(response.text) if chunk["type"] == "error"]
     assert streamed_text(response.text) == "Mam już wystarczająco danych, odpowiadam."
-    assert len(offered) == 2 and "pokaz_notatki" in offered[0] and offered[1] == []
+    assert choices == [None, "none"]
     assert saved_text(api).endswith("Mam już wystarczająco danych, odpowiadam.")
     assert len(api.usage) == 1 and api.usage[0]["input_tokens"] + api.usage[0]["output_tokens"] > MAX_TOKENS_PER_REPLY
 

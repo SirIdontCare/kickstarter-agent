@@ -29,6 +29,40 @@ export function addInto(meter: Usage | undefined, usage: { inputTokens?: number;
 /** Krok 1: wyszukiwanie. W testach podmieniasz je na funkcję zwracającą gotowe notatki i źródła. */
 export type Researcher = (zadanie: string) => Promise<ResearchResult>;
 
+/** Wyszukiwanie się nie udało, ale część kroków zdążyła zużyć tokeny: usage trafia do licznika misji. */
+export class ResearchError extends Error {
+  constructor(
+    readonly usage: Usage,
+    cause: unknown,
+  ) {
+    super("Wyszukiwanie w internecie się nie udało.", { cause });
+  }
+}
+
+/**
+ * Krok 1 w misji: wyszukiwanie i dopisanie jego zużycia do licznika misji, także gdy wyszukiwanie
+ * się nie uda (ResearchError niesie zużycie kroków, które zdążyły się wykonać).
+ */
+export async function researchInto(research: Researcher, zadanie: string, meter: Usage | undefined): Promise<ResearchResult> {
+  try {
+    const result = await research(zadanie);
+    addInto(meter, result.usage);
+    return result;
+  } catch (error) {
+    if (error instanceof ResearchError) addInto(meter, error.usage);
+    throw error;
+  }
+}
+
+/** Nazwa strony z adresu (do podpisu źródła bez tytułu); zepsuty adres zostaje jak jest. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
 export const RESEARCH_INSTRUCTIONS =
   "Jesteś researcherem. Szukasz w internecie aktualnych, sprawdzalnych informacji i zapisujesz je jako notatki " +
   "po polsku: konkretne fakty z liczbami i datami. Nie zgadujesz. Czego nie znalazłeś, zapisz jako „nie znaleziono”. " +
@@ -36,18 +70,26 @@ export const RESEARCH_INSTRUCTIONS =
 
 export function webResearcher(model: LanguageModel = chatModel()): Researcher {
   return async (zadanie) => {
-    const result = await generateText({
-      model,
-      instructions: RESEARCH_INSTRUCTIONS,
-      prompt: zadanie,
-      tools: { wyszukiwanie: webSearchTool() },
-      stopWhen: isStepCount(3),
-    });
+    // Zużycie każdego zakończonego kroku: gdy późniejszy krok się nie uda, wiemy, ile już kosztowało.
+    const spent = newUsage();
+    let result;
+    try {
+      result = await generateText({
+        model,
+        instructions: RESEARCH_INSTRUCTIONS,
+        prompt: zadanie,
+        tools: { wyszukiwanie: webSearchTool() },
+        stopWhen: isStepCount(3),
+        onStepEnd: (step) => addInto(spent, step.usage),
+      });
+    } catch (error) {
+      throw new ResearchError(spent, error);
+    }
     const seen = new Map<string, Source>();
     // Źródła ze wszystkich kroków (model mógł szukać kilka razy).
     for (const source of result.steps.flatMap((step) => step.sources)) {
       if (source.sourceType !== "url" || !/^https?:\/\//.test(source.url) || seen.has(source.url)) continue;
-      seen.set(source.url, { nr: seen.size + 1, tytul: source.title?.trim() || new URL(source.url).hostname, url: source.url });
+      seen.set(source.url, { nr: seen.size + 1, tytul: source.title?.trim() || hostOf(source.url), url: source.url });
     }
     return {
       notatki: result.text,

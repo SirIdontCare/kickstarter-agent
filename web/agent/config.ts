@@ -62,8 +62,19 @@ export const MAX_CHAT_MESSAGES = 60;
  */
 export const MAX_CHAT_CHARS = 60_000;
 
-/** Największe zdjęcie w czacie (adres data:, w znakach; ok. 3 MB pliku). */
-export const MAX_IMAGE_CHARS = 4_000_000;
+/** Najwięcej zdjęć w jednej wiadomości. */
+export const MAX_PHOTOS = 3;
+
+/**
+ * Wszystkie zdjęcia z jednej wiadomości razem (adresy data:, w znakach; ok. 2 MB plików).
+ * Vercel przyjmuje zapytanie do 4,5 MB, a oprócz zdjęć idzie w nim rozmowa (MAX_CHAT_CHARS).
+ * Przeglądarka zmniejsza zdjęcia przed wysłaniem (najdłuższy bok PHOTO_MAX_SIDE), więc zwykle
+ * jedno zdjęcie ma 200-500 kB.
+ */
+export const MAX_PHOTOS_CHARS = 3_000_000;
+
+/** Najdłuższy bok zdjęcia po zmniejszeniu w przeglądarce, w pikselach (modelowi to wystarcza). */
+export const PHOTO_MAX_SIDE = 1600;
 
 /** Najwięcej wygenerowanych obrazów w jednej odpowiedzi agenta (każdy obraz kosztuje). */
 export const MAX_IMAGES_PER_REPLY = 2;

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ModelMessage } from "ai";
+import { MockLanguageModelV4 } from "ai/test";
 import { createAgent } from "@/agent/agent";
+import { MAX_STEPS } from "@/agent/config";
 import { instructionsFor } from "@/agent/instructions";
 import { summarize, transcriptOf } from "@/agent/summary";
 import { cleanProfile, mergeProfile } from "@/agent/tools";
-import { FIXED_NOW, mockModel, testDeps, text, toolCall } from "./helpers";
+import { FIXED_NOW, mockModel, testDeps, text, toolCall, usage } from "./helpers";
 
 // Agent i jego narzędzia na udawanym modelu (lekcje 3-6).
 
@@ -142,6 +144,28 @@ test("generuj_obraz: obraz idzie do czatu, a do modelu krótki tekst", async () 
   assert.match(output.obraz, /^data:image\/png;base64,/);
   const toModel = JSON.stringify(result.steps[1].request);
   assert.doesNotMatch(toModel, /base64/, "obraz trafił do modelu");
+});
+
+test("limit kroków: w ostatnim kroku model nie może wołać narzędzi, więc odpowiedź kończy się tekstem", async () => {
+  const { deps } = testDeps();
+  const choices: (string | undefined)[] = [];
+  const model = new MockLanguageModelV4({
+    // Model, który zawsze woła narzędzie, gdy tylko może.
+    doGenerate: async ({ toolChoice }) => {
+      choices.push(toolChoice?.type);
+      const last = toolChoice?.type === "none";
+      return {
+        content: last ? [text("Tyle zdążyłem sprawdzić.")] : [toolCall("czas", {}, `c${choices.length}`)],
+        finishReason: { unified: last ? "stop" : "tool-calls", raw: undefined },
+        usage,
+        warnings: [],
+      };
+    },
+  });
+  const result = await createAgent(deps, { model }).generate({ prompt: "Sprawdzaj czas bez końca" });
+  assert.equal(result.steps.length, MAX_STEPS);
+  assert.deepEqual(choices.slice(-2), ["auto", "none"]);
+  assert.equal(result.text, "Tyle zdążyłem sprawdzić.");
 });
 
 test("diagnostyka zna listę narzędzi", async () => {

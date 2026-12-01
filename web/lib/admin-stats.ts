@@ -2,7 +2,7 @@ import "server-only";
 import { DAILY_ALERT_RATIO, DAILY_TOKEN_LIMIT, RATE_LIMIT_PER_HOUR, TIME_ZONE } from "@/agent/config";
 import { estimateCostUsd } from "@/agent/prices";
 import { dzisiaj } from "@/agent/sources";
-import { startOfDay } from "./limits";
+import { nextDayStart, startOfDay } from "./limits";
 import { supabaseAdmin } from "./supabase-admin";
 
 // ============================================================
@@ -22,7 +22,7 @@ type UsageByUser = {
 export async function securityOverview(now: Date = new Date()) {
   const admin = supabaseAdmin();
   const dayStart = startOfDay(now);
-  const resetAt = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+  const resetAt = nextDayStart(dayStart);
 
   const [events, usage] = await Promise.all([
     admin.rpc("admin_security_events", { limit_count: 50 }),

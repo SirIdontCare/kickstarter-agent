@@ -14,18 +14,17 @@ import json
 import logging
 import os
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Sequence
+from contextlib import aclosing, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, cast
-
-from contextlib import aclosing
 
 import anyio
 from fastapi import APIRouter, Request, Response
 from postgrest import AsyncPostgrestClient
 from pydantic import ValidationError
-from pydantic_ai import AgentRunResult, RunUsage, UsageLimitExceeded
+from pydantic_ai import AgentRunResult, RunUsage, UsageLimitExceeded, capture_run_messages
 from pydantic_ai.messages import (
     FunctionToolResultEvent,
     ModelMessage,
@@ -48,10 +47,11 @@ from pydantic_ai.ui.vercel_ai.response_types import (
     ToolInputDeltaChunk,
     ToolInputErrorChunk,
     ToolOutputAvailableChunk,
+    ToolOutputErrorChunk,
 )
 
 from ..agent.agent import USAGE_LIMITS, agent
-from ..agent.config import MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_IMAGE_CHARS, MAX_MESSAGE_CHARS
+from ..agent.config import MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_MESSAGE_CHARS, MAX_PHOTOS, MAX_PHOTOS_CHARS
 from ..agent.images import OpenRouterImages
 from ..agent.instructions import INSTRUCTIONS, profile_instructions
 from ..agent.security import INPUT_REJECTED_MESSAGE, OUTPUT_BLOCKED_MESSAGE, OutputGuard, find_injection, find_leak
@@ -63,7 +63,7 @@ from ..chats import delete_chat, get_chat, is_chat_id, list_chats, save_chat
 from ..errors import ApiError
 from ..knowledge import SupabaseKnowledge
 from ..limits import enforce_limits, estimate_tokens, record_usage
-from ..messages import UIMessageDict, strip_heavy_parts
+from ..messages import UIMessageDict, last_user_index, strip_heavy_parts
 from ..notes_db import SupabaseNotes
 from ..profile_db import SupabaseProfile
 from ..security_log import log_security_event
@@ -80,7 +80,7 @@ LONG_CHAT = "Ta rozmowa jest już bardzo długa. Zacznij nową rozmowę."
 UNREADABLE_CHAT = "Nie udało się odczytać rozmowy. Zacznij nową rozmowę."
 
 ALLOWED_IMAGE_TYPES = ("image/jpeg", "image/png", "image/webp")
-MAX_IMAGES = 3
+PHOTOS_TOO_BIG = "Zdjęcia są za duże (razem najwyżej ok. 2 MB). Wyślij mniej zdjęć albo mniejsze."
 
 
 def is_model_configured() -> bool:
@@ -151,24 +151,29 @@ def check_chat_request(body: Any) -> ChatRequest:
     if len(light_text) > MAX_CHAT_CHARS:
         raise ChatRequestError(LONG_CHAT)
 
+    # Zdjęcia sprawdzamy w ostatniej wiadomości użytkownika: to ona trafia do modelu ze zdjęciami,
+    # także po kliknięciu "Zatwierdź", gdy ostatnia wiadomość jest od agenta.
+    user_index = last_user_index(messages)
+    user_parts = messages[user_index]["parts"] if user_index >= 0 else []
+    files = [part for part in user_parts if isinstance(part, dict) and part.get("type") == "file"]
+    if len(files) > MAX_PHOTOS:
+        raise ChatRequestError(f"Najwyżej {MAX_PHOTOS} zdjęcia w jednej wiadomości.")
+    photos_chars = 0
+    for file in files:
+        media_type, url = file.get("mediaType"), file.get("url")
+        # Adres data: musi mieć ten sam typ co część "file": model dostaje typ z adresu.
+        if (
+            media_type not in ALLOWED_IMAGE_TYPES
+            or not isinstance(url, str)
+            or not re.match(rf"data:{re.escape(media_type)}[;,]", url)
+        ):
+            raise ChatRequestError("Można dodać tylko zdjęcie jpg, png albo webp.")
+        photos_chars += len(url)
+    if photos_chars > MAX_PHOTOS_CHARS:
+        raise ChatRequestError(PHOTOS_TOO_BIG)
+
     last = messages[-1]
     if last.get("role") == "user":
-        parts = [part for part in last["parts"] if isinstance(part, dict)]
-        files = [part for part in parts if part.get("type") == "file"]
-        if len(files) > MAX_IMAGES:
-            raise ChatRequestError(f"Najwyżej {MAX_IMAGES} zdjęcia w jednej wiadomości.")
-        for file in files:
-            media_type, url = file.get("mediaType"), file.get("url")
-            # Adres data: musi mieć ten sam typ co część "file": model dostaje typ z adresu.
-            if (
-                media_type not in ALLOWED_IMAGE_TYPES
-                or not isinstance(url, str)
-                or not re.match(rf"data:{re.escape(media_type)}[;,]", url)
-            ):
-                raise ChatRequestError("Można dodać tylko zdjęcie jpg, png albo webp.")
-            if len(url) > MAX_IMAGE_CHARS:
-                raise ChatRequestError("Zdjęcie jest za duże (najwyżej ok. 3 MB).")
-
         text = text_of(last)
         if not text and not files:
             raise ChatRequestError("Wiadomość jest pusta.")
@@ -204,15 +209,24 @@ class PolishErrorsEventStream(VercelAIEventStream):
             yield ErrorChunk(errorText=message) if isinstance(chunk, ErrorChunk) else chunk
 
 
-def sanitize_tool_input(value: Any, instructions: str = INSTRUCTIONS) -> tuple[Any, str | None]:
-    """Dane narzędzia bez zakazanej treści: każdy tekst ze znacznikiem testowym albo fragmentem
-    instrukcji zamieniamy na komunikat. Zwraca oczyszczone dane i powód (albo None)."""
+BASE64_IMAGE = re.compile(r"data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]*")
+"""Obraz zapisany jako base64 (np. z generuj_obraz): w tych znakach nie ma ani znacznika, ani zdań instrukcji."""
+
+
+def sanitize_tool_data(
+    value: Any, instructions: str = INSTRUCTIONS, where: str = "dane narzędzia"
+) -> tuple[Any, str | None]:
+    """Dane albo wynik narzędzia bez zakazanej treści: każdy tekst ze znacznikiem testowym albo
+    fragmentem instrukcji zamieniamy na komunikat. Zwraca oczyszczone dane i powód (albo None).
+    where = co sprawdzamy, do dziennika bezpieczeństwa ("dane narzędzia", "wynik narzędzia")."""
     reasons: list[str] = []
 
     def clean(item: Any) -> Any:
         if isinstance(item, str):
+            if BASE64_IMAGE.fullmatch(item):
+                return item
             if leak := find_leak(item, instructions):
-                reasons.append(f"{leak} (dane narzędzia)")
+                reasons.append(f"{leak} ({where})")
                 return OUTPUT_BLOCKED_MESSAGE
             return item
         if isinstance(item, list):
@@ -243,19 +257,24 @@ class OutputFilter:
 
     def apply(self, messages: list[UIMessageDict]) -> list[UIMessageDict]:
         """Zapisana rozmowa ma to, co zobaczyła przeglądarka: tekst bez zatrzymanej treści,
-        bez "myślenia" modelu i z oczyszczonymi danymi narzędzi."""
+        bez "myślenia" modelu i z oczyszczonymi danymi i wynikami narzędzi."""
         sent = dict(self.replaced)
 
         def saved(part: Any) -> Any:
             if not isinstance(part, dict):
                 return part
             part = cast(dict[str, Any], part)
-            if part.get("type") == "text" and part.get("text") in sent:
-                return {**part, "text": sent[part["text"]]}
+            if part.get("type") == "text" and isinstance(part.get("text"), str):
+                if part["text"] in sent:
+                    return {**part, "text": sent[part["text"]]}
+                # Tekst przerwany błędem albo przyciskiem "Zatrzymaj" nie przeszedł przez koniec strażnika:
+                # jeśli ma zakazaną treść, zapisujemy sam komunikat.
+                if find_leak(part["text"], self.instructions):
+                    return {**part, "text": OUTPUT_BLOCKED_MESSAGE}
             if _is_tool_part(part):
-                for key in ("input", "rawInput"):
+                for key in ("input", "rawInput", "output", "errorText"):
                     if part.get(key) is not None:
-                        part = {**part, key: sanitize_tool_input(part[key], self.instructions)[0]}
+                        part = {**part, key: sanitize_tool_data(part[key], self.instructions)[0]}
             return part
 
         return [
@@ -279,8 +298,10 @@ class ChatEventStream(PolishErrorsEventStream):
     który przepuszcza tekst z opóźnieniem i odcina resztę po wykryciu zakazanej treści.
     Zatrzymany tekst nie trafia do przeglądarki nawet na chwilę.
 
-    Dane, z którymi agent woła narzędzia, też są widoczne (np. na karcie zatwierdzania), więc
-    sprawdzamy je w całości, zanim trafią do przeglądarki; kawałków na żywo nie wysyłamy.
+    Dane, z którymi agent woła narzędzia, i wyniki narzędzi też są widoczne (karta narzędzia w czacie,
+    zapisana rozmowa), więc sprawdzamy je w całości, zanim trafią do przeglądarki; kawałków danych
+    na żywo nie wysyłamy. Wynik narzędzia potrafi powtórzyć to, o co prosił model (np. „Nie znalazłem
+    hasła …”). Model dostaje wynik bez zmian: filtr pilnuje tylko tego, co widzi osoba.
     "Myślenie" modelu nie trafia do przeglądarki wcale (jak sendReasoning: false w wersji web).
 
     Narzędzia z TOOL_MODEL_OUTPUT (generuj_obraz) wysyłają do przeglądarki pełny wynik (obraz),
@@ -303,11 +324,23 @@ class ChatEventStream(PolishErrorsEventStream):
             async for chunk in chunks:
                 if isinstance(chunk, ToolInputDeltaChunk):
                     continue
+                instructions = self.output_filter.instructions
                 if isinstance(chunk, ToolInputAvailableChunk | ToolInputErrorChunk):
-                    clean, reason = sanitize_tool_input(chunk.input, self.output_filter.instructions)
+                    clean, reason = sanitize_tool_data(chunk.input, instructions)
                     if reason:
                         self.output_filter.reasons.append(reason)
                         chunk = chunk.model_copy(update={"input": clean})
+                elif isinstance(chunk, ToolOutputAvailableChunk):
+                    clean, reason = sanitize_tool_data(chunk.output, instructions, "wynik narzędzia")
+                    if reason:
+                        self.output_filter.reasons.append(reason)
+                        chunk = chunk.model_copy(update={"output": clean})
+                elif isinstance(chunk, ToolOutputErrorChunk):
+                    # Błąd narzędzia (np. błędne dane od modelu) potrafi zacytować te dane.
+                    clean, reason = sanitize_tool_data(chunk.error_text, instructions, "wynik narzędzia")
+                    if reason:
+                        self.output_filter.reasons.append(reason)
+                        chunk = chunk.model_copy(update={"error_text": clean})
                 yield chunk
 
     # "Myślenie" modelu pomijamy: model myśli także o swoich instrukcjach, a filtr wyjścia
@@ -428,6 +461,22 @@ class ChatAdapter(VercelAIAdapter[AgentDeps, Any]):
         return ui_messages
 
 
+@contextmanager
+def captured_run_messages() -> Iterator[list[ModelMessage]]:
+    """capture_run_messages z Pydantic AI: wszystkie wiadomości uruchomienia agenta, także gdy skończy się
+    błędem albo przerwaniem. Strumień odpowiedzi może zamknąć inne zadanie niż to, które go zaczęło;
+    wtedy przywrócenie zmiennej kontekstu zgłasza ValueError, które niczego nie psuje."""
+    manager = capture_run_messages()
+    messages = manager.__enter__()
+    try:
+        yield messages
+    finally:
+        try:
+            manager.__exit__(None, None, None)
+        except ValueError:
+            pass
+
+
 # ---------- 3. Agent zalogowanej osoby (web/lib/user-agent.ts) ----------
 
 
@@ -492,15 +541,23 @@ async def chat(request: Request, db: UserDb) -> Response:
         output_filter=output_filter,
     )
 
-    # 5. Po udanej odpowiedzi zapisujemy całą rozmowę (w formacie AI SDK, jak wersja web):
-    #    bez zatrzymanej treści, bez zdjęć i obrazów (save_chat).
-    async def on_complete(result: AgentRunResult[Any]) -> None:
-        messages = ChatAdapter.dump_messages(result.all_messages(), sdk_version=SDK_VERSION)
-        dumped = [m.model_dump(mode="json", by_alias=True, exclude_none=True) for m in messages]
+    # 5. Zapis całej rozmowy (w formacie AI SDK, jak wersja web): bez zatrzymanej treści, bez zdjęć
+    #    i obrazów (save_chat). Po udanej odpowiedzi od razu (on_complete), a po błędzie, przekroczeniu
+    #    limitu kroków albo przerwaniu odpowiedzi w punkcie 6: to, co agent zdążył zrobić.
+    saved = False
+
+    async def save(messages: Sequence[ModelMessage]) -> None:
+        nonlocal saved
+        saved = True
         try:
+            ui_messages = ChatAdapter.dump_messages(messages, sdk_version=SDK_VERSION)
+            dumped = [m.model_dump(mode="json", by_alias=True, exclude_none=True) for m in ui_messages]
             await save_chat(db, chat_request.id, output_filter.apply(dumped))
         except Exception:
             log.exception("Nie udało się zapisać rozmowy")
+
+    async def on_complete(result: AgentRunResult[Any]) -> None:
+        await save(result.all_messages())
 
     usage = RunUsage()
     try:
@@ -517,21 +574,34 @@ async def chat(request: Request, db: UserDb) -> Response:
         raise ApiError(400, UNREADABLE_CHAT) from None
     response = adapter.streaming_response(events)
 
-    # 6. Zużycie i blokady filtra zapisujemy ZAWSZE po zakończeniu strumienia: po sukcesie,
-    #    błędzie modelu, przekroczeniu limitu kroków i gdy ktoś przerwie odpowiedź.
-    chunks = response.body_iterator
+    # 6. Zużycie, blokady filtra i (gdy nie było sukcesu) rozmowę zapisujemy ZAWSZE po zakończeniu
+    #    strumienia: po sukcesie, błędzie modelu, przekroczeniu limitu kroków i gdy ktoś przerwie
+    #    odpowiedź ("Zatrzymaj", zamknięta karta). Wiadomości przerwanej odpowiedzi zbiera
+    #    capture_run_messages z Pydantic AI (z częściową odpowiedzią modelu).
+    chunks = cast(AsyncGenerator[Any, None], response.body_iterator)
 
-    async def chunks_then_record_usage() -> AsyncIterator[Any]:
+    async def chunks_then_save() -> AsyncIterator[Any]:
+        run_messages: list[ModelMessage] = []
         try:
-            async for chunk in chunks:
-                yield chunk
+            with captured_run_messages() as run_messages:
+                try:
+                    async for chunk in chunks:
+                        yield chunk
+                finally:
+                    # Przerwana odpowiedź: strumień agenta zamykamy od razu (a nie kiedyś przy sprzątaniu
+                    # pamięci), żeby Pydantic AI dopisał do run_messages częściową odpowiedź modelu.
+                    with anyio.CancelScope(shield=True):
+                        await chunks.aclose()
+                        await cast(AsyncGenerator[Any, None], events).aclose()
         finally:
-            await record_usage(db, "chat", usage, estimate_tokens(chat_request.light_text))
             with anyio.CancelScope(shield=True):
+                if not saved and run_messages:
+                    await save(run_messages)
+                await record_usage(db, "chat", usage, estimate_tokens(chat_request.light_text))
                 for reason in output_filter.reasons:
                     await log_security_event(db, "zatrzymana_odpowiedz", reason)
 
-    response.body_iterator = chunks_then_record_usage()
+    response.body_iterator = chunks_then_save()
     return response
 
 

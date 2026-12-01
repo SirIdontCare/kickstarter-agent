@@ -1,4 +1,10 @@
-import { ToolLoopAgent, isStepCount, type InferAgentUIMessage, type LanguageModel, type StopCondition, type ToolSet } from "ai";
+import {
+  ToolLoopAgent,
+  isStepCount,
+  type InferAgentUIMessage,
+  type LanguageModel,
+  type LanguageModelUsage,
+} from "ai";
 import { MAX_STEPS, MAX_TOKENS_PER_REPLY } from "./config";
 import { INSTRUCTIONS } from "./instructions";
 import { chatModel } from "./model";
@@ -12,9 +18,17 @@ import { TOOL_APPROVAL, createTools, type AgentDeps } from "./tools";
 // konkretnej zalogowanej osoby (deps, instructions).
 // ============================================================
 
-/** Zatrzymaj pętlę, gdy suma tokenów wszystkich kroków przekroczy limit. */
-export function tokenBudgetReached(limit: number): StopCondition<ToolSet> {
-  return ({ steps }) => steps.reduce((sum, step) => sum + (step.usage.totalTokens ?? 0), 0) >= limit;
+/** Suma tokenów wszystkich dotychczasowych kroków tej odpowiedzi. */
+export function tokensUsed(steps: { usage: LanguageModelUsage }[]): number {
+  return steps.reduce((sum, step) => sum + (step.usage.totalTokens ?? 0), 0);
+}
+
+/**
+ * Czy to ostatni krok tej odpowiedzi: ostatni dozwolony (MAX_STEPS) albo budżet tokenów się wyczerpał.
+ * Wtedy model nie może już wołać narzędzi, więc odpowiada tekstem z tym, co zdążył ustalić.
+ */
+export function mustAnswerNow(stepNumber: number, steps: { usage: LanguageModelUsage }[]): boolean {
+  return stepNumber >= MAX_STEPS - 1 || tokensUsed(steps) >= MAX_TOKENS_PER_REPLY;
 }
 
 export type AgentOptions = {
@@ -24,13 +38,20 @@ export type AgentOptions = {
 };
 
 export function createAgent(deps: AgentDeps, options: AgentOptions = {}) {
+  const tools = createTools(deps);
+  // Narzędzia, które model zna w ostatnim kroku (bez wyszukiwania, które kosztuje nawet bez wywołania):
+  // część dostawców odrzuca rozmowę z wywołaniami narzędzi, gdy w zapytaniu nie ma ich opisu.
+  const lastStepTools = Object.keys(tools).filter((name) => name !== "wyszukiwanie") as (keyof typeof tools)[];
   return new ToolLoopAgent({
     model: options.model ?? chatModel(),
     instructions: options.instructions ?? INSTRUCTIONS,
-    tools: createTools(deps),
+    tools,
     toolApproval: TOOL_APPROVAL,
-    // Koniec pętli: po MAX_STEPS krokach albo po przekroczeniu budżetu tokenów na odpowiedź.
-    stopWhen: [isStepCount(MAX_STEPS), tokenBudgetReached(MAX_TOKENS_PER_REPLY)],
+    // Ostatni krok bez narzędzi: odpowiedź zawsze kończy się tekstem, a nie samą kartą narzędzia.
+    prepareStep: ({ stepNumber, steps }) =>
+      mustAnswerNow(stepNumber, steps) ? { activeTools: lastStepTools, toolChoice: "none" } : undefined,
+    // Bezpiecznik: najwyżej MAX_STEPS kroków (gdyby model mimo wszystko zawołał narzędzie).
+    stopWhen: isStepCount(MAX_STEPS),
   });
 }
 

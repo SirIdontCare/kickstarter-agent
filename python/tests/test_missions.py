@@ -43,7 +43,7 @@ from app.agent.missions import (
     find_mission,
     validate_mission_input,
 )
-from app.agent.research import ResearchResult, Source, sources_from_messages, structure_agent, web_researcher
+from app.agent.research import ResearchError, ResearchResult, Source, sources_from_messages, structure_agent, web_researcher
 from app.auth import CurrentUser, current_user, user_db
 from app.errors import ApiError
 from app.routes import missions as missions_routes
@@ -282,6 +282,31 @@ def test_zrodla_tylko_z_wyszukiwania_bez_powtorek_i_ponumerowane() -> None:
         {"nr": 2, "tytul": "strona.pl", "url": "https://strona.pl/b"},  # brak tytułu: nazwa strony
         {"nr": 3, "tytul": "OR", "url": "https://or.pl/c"},
     ]
+
+
+def test_zrodlo_z_zepsutym_adresem_nie_przerywa_misji() -> None:
+    citations = [Citation(sources=[WebCitationSource(url="https://[zepsuty", title=None)])]
+    sources = sources_from_messages([ModelResponse(parts=[TextPart("x", citations=citations)])])
+    assert [(s.tytul, s.url) for s in sources] == [("https://[zepsuty", "https://[zepsuty")]
+
+
+async def test_nieudane_wyszukiwanie_zuzyte_tokeny_trafiaja_do_licznika_misji() -> None:
+    calls = 0
+
+    def respond(_messages: list[ModelMessage], _info: AgentInfo) -> ModelResponse:
+        nonlocal calls
+        calls += 1
+        if calls == 1:  # pierwszy krok się udaje i kosztuje...
+            return ModelResponse(
+                parts=[ToolCallPart("nie_ma_takiego_narzedzia", {}, tool_call_id="c1")],
+                usage=RequestUsage(input_tokens=50, output_tokens=5),
+            )
+        raise RuntimeError("model niedostępny")  # ...a drugi się nie udaje
+
+    ctx = MissionContext(research=web_researcher(FunctionModel(respond)))
+    with pytest.raises(ResearchError):
+        await mission("raport").run({"temat": "Kawiarnie"}, ctx)
+    assert (ctx.meter.input_tokens, ctx.meter.output_tokens) == (50, 5)
 
 
 def test_najwyzej_12_zrodel() -> None:

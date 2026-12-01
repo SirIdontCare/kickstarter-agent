@@ -37,8 +37,13 @@ MAX_CHAT_MESSAGES = 60
 MAX_CHAT_CHARS = 60_000
 """Największy rozmiar całej rozmowy w jednym zapytaniu (JSON, bez zdjęć z ostatniej wiadomości)."""
 
-MAX_IMAGE_CHARS = 4_000_000
-"""Największe zdjęcie w czacie (adres data:, w znakach; ok. 3 MB pliku)."""
+MAX_PHOTOS = 3
+"""Najwięcej zdjęć w jednej wiadomości."""
+
+MAX_PHOTOS_CHARS = 3_000_000
+"""Wszystkie zdjęcia z jednej wiadomości razem (adresy data:, w znakach; ok. 2 MB plików).
+Vercel przyjmuje zapytanie do 4,5 MB, a oprócz zdjęć idzie w nim rozmowa (MAX_CHAT_CHARS).
+Przeglądarka zmniejsza zdjęcia przed wysłaniem (web/lib/photos.ts)."""
 
 MAX_IMAGES_PER_REPLY = 2
 """Najwięcej wygenerowanych obrazów w jednej odpowiedzi agenta (każdy obraz kosztuje)."""
@@ -48,7 +53,7 @@ MAX_PROFILE_FACTS = 20
 
 MAX_TOKENS_PER_REPLY = _positive_int("MAX_TOKENS_PER_REPLY", 20_000)
 """Najwięcej tokenów na jedną odpowiedź agenta (suma wszystkich kroków). Po przekroczeniu agent
-nie dostaje już narzędzi i kończy odpowiedzią tekstem (agent.py: tools_within_budget)."""
+nie może już wołać narzędzi i kończy odpowiedzią tekstem (agent.py: must_answer_now)."""
 
 RATE_LIMIT_PER_HOUR = _positive_int("RATE_LIMIT_PER_HOUR", 50)
 """Limit wywołań modelu (odpowiedzi, misje, podsumowania) na godzinę na osobę (lekcja 10)."""

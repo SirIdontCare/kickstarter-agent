@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, DeltaToolCalls, FunctionModel
 from pydantic_ai.models.test import TestModel
 
-from app import auth, main
+from app import auth, knowledge, limits, main
 from app.admin_db import ADMIN_DB_MISSING
 from app.agent.agent import agent
 from app.agent.config import EMBEDDING_MODEL_ID
@@ -128,9 +128,12 @@ def test_blad_modelu_po_polsku_bez_szczegolow_i_ze_zuzyciem(api: Any) -> None:
     assert errors and errors[0]["errorText"] == chat_routes.AGENT_ERROR
     assert "secret" not in response.text
     assert len(api.usage) == 1 and api.usage[0]["input_tokens"] > 0  # szacunek, bo model nie podał liczby
+    # Rozmowa zapisuje się także po błędzie (jak w wersji web): po odświeżeniu pytanie nie znika.
+    assert [m["role"] for m in api.saved[CHAT_ID]] == ["user"]
 
 
-def test_za_duzo_krokow_konczy_sie_komunikatem_i_zuzyciem(api: Any) -> None:
+def test_model_wolajacy_narzedzia_mimo_ostatniego_kroku_konczy_sie_komunikatem_zuzyciem_i_zapisem(api: Any) -> None:
+    # Model ignoruje tool_choice="none" z ostatniego kroku: przerywa go bezpiecznik USAGE_LIMITS.
     async def always_tool(_messages: Any, _info: AgentInfo) -> AsyncIterator[DeltaToolCalls]:
         yield {0: DeltaToolCall(name="pokaz_notatki", json_args="{}")}
 
@@ -139,6 +142,9 @@ def test_za_duzo_krokow_konczy_sie_komunikatem_i_zuzyciem(api: Any) -> None:
     errors = [c for c in stream_chunks(response.text) if c["type"] == "error"]
     assert errors and errors[0]["errorText"] == chat_routes.AGENT_LIMIT_ERROR
     assert len(api.usage) == 1
+    saved = api.saved[CHAT_ID]
+    assert saved[0]["parts"][0]["text"] == "pokaż notatki"
+    assert any(p["type"] == "tool-pokaz_notatki" for m in saved for p in m["parts"])
 
 
 @pytest.mark.anyio
@@ -152,9 +158,14 @@ async def test_przerwana_odpowiedz_i_tak_zapisuje_zuzycie(api: Any) -> None:
     with agent.override(model=TestModel(call_tools=[], custom_output_text="długa odpowiedź " * 50)):
         response = await chat_routes.chat(request, db=object())  # type: ignore[arg-type]
         iterator = response.body_iterator
-        await iterator.__anext__()  # przeglądarka odebrała pierwszy kawałek...
-        await iterator.aclose()  # ...i zamknęła kartę
+        while "długa" not in str(await iterator.__anext__()):  # przeglądarka odebrała pierwszy tekst...
+            pass
+        await iterator.aclose()  # ...i zamknęła kartę ("Zatrzymaj")
     assert len(api.usage) == 1 and api.usage[0]["kind"] == "chat"
+    # Zapisuje się to, co agent zdążył napisać.
+    saved = api.saved[CHAT_ID]
+    assert [m["role"] for m in saved] == ["user", "assistant"]
+    assert saved[1]["parts"][-1]["text"].startswith("długa")
 
 
 def test_za_duza_rozmowa_400(api: Any) -> None:
@@ -459,3 +470,41 @@ def test_usuwanie_dokumentu(kb: Any) -> None:
     for bad in ["abc", "0", "-1", "1.5"]:
         response = kb.client.delete(f"/api/knowledge/{bad}")
         assert response.status_code == 400 and response.json() == {"error": "Nieprawidłowy numer dokumentu."}, bad
+
+
+# ---------- Wyszukiwanie w bazie wiedzy zapisuje zużycie embeddingu ----------
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_wyszukiwanie_w_bazie_wiedzy_zapisuje_zuzycie_takze_po_bledzie(
+    anyio_backend: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logged: list[dict[str, Any]] = []
+
+    async def fake_log_usage(_db: object, **entry: Any) -> None:
+        logged.append(entry)
+
+    class FakeDb:
+        def rpc(self, _name: str, _params: dict[str, Any]) -> Any:
+            async def execute() -> Any:
+                return SimpleNamespace(data=[{"title": "Cennik", "content": "180 zł", "similarity": 0.91}])
+
+            return SimpleNamespace(execute=execute)
+
+    async def fake_embed_many(texts: list[str]) -> tuple[list[list[float]], int]:
+        return [[0.0] * 1536 for _ in texts], 7
+
+    monkeypatch.setattr(limits, "log_usage", fake_log_usage)
+    monkeypatch.setattr(knowledge, "embed_many", fake_embed_many)
+    chunks = await knowledge.SupabaseKnowledge(FakeDb()).search("Ile kosztują warsztaty?")  # type: ignore[arg-type]
+    assert [chunk.tytul for chunk in chunks] == ["Cennik"]
+    assert logged == [{"kind": "embedding", "model": EMBEDDING_MODEL_ID, "input_tokens": 7, "output_tokens": 0}]
+
+    async def broken_embed_many(_texts: list[str]) -> tuple[list[list[float]], int]:
+        raise knowledge.EmbeddingError("model niedostępny")
+
+    monkeypatch.setattr(knowledge, "embed_many", broken_embed_many)
+    with pytest.raises(knowledge.EmbeddingError):
+        await knowledge.SupabaseKnowledge(FakeDb()).search("Ile kosztują warsztaty?")  # type: ignore[arg-type]
+    assert logged[-1]["kind"] == "embedding" and logged[-1]["input_tokens"] > 0  # szacunek

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MISSIONS, MissionInputError, validateMissionInput, type MissionContext } from "@/agent/missions";
+import { MockLanguageModelV4 } from "ai/test";
 import type { Comparison, Report } from "@/agent/missions";
-import type { ResearchResult } from "@/agent/research";
-import { mockModel, text } from "./helpers";
+import { ResearchError, webResearcher, type ResearchResult } from "@/agent/research";
+import { mockModel, text, usage } from "./helpers";
 
 // Misje z lekcji 8: wyszukiwanie podmieniamy na gotowe notatki i źródła, model na atrapę.
 
@@ -77,4 +78,30 @@ test("nieudana misja: zużycie wyszukiwania zostaje w liczniku (do zapisu w usag
   const ctx: MissionContext = { research: async () => research(), model, meter };
   await assert.rejects(() => mission("raport").run({ temat: "Kawiarnie" }, ctx));
   assert.ok(meter.inputTokens >= 100, `licznik: ${JSON.stringify(meter)}`);
+});
+
+test("nieudane wyszukiwanie: zużyte już tokeny i tak trafiają do licznika misji", async () => {
+  const meter = { inputTokens: 0, outputTokens: 0 };
+  const failing = async (): Promise<ResearchResult> => {
+    throw new ResearchError({ inputTokens: 50, outputTokens: 5 }, new Error("sieć"));
+  };
+  await assert.rejects(() => mission("raport").run({ temat: "Kawiarnie" }, { research: failing, meter }), ResearchError);
+  assert.deepEqual(meter, { inputTokens: 50, outputTokens: 5 });
+});
+
+test("wyszukiwanie: źródło z zepsutym adresem nie przerywa misji (tytuł = adres)", async () => {
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [
+        { type: "text", text: "Notatki." },
+        { type: "source", sourceType: "url", id: "s1", url: "https://[zepsuty" },
+      ],
+      finishReason: { unified: "stop", raw: undefined },
+      usage,
+      warnings: [],
+    }),
+  });
+  const result = await webResearcher(model)("Kawiarnie");
+  assert.deepEqual(result.zrodla, [{ nr: 1, tytul: "https://[zepsuty", url: "https://[zepsuty" }]);
+  assert.equal(result.usage.inputTokens, 10);
 });

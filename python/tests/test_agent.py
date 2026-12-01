@@ -20,7 +20,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
 from app.agent.agent import USAGE_LIMITS, agent
-from app.agent.config import MAX_PROFILE_FACTS, MAX_TOKENS_PER_REPLY
+from app.agent.config import MAX_PROFILE_FACTS, MAX_STEPS, MAX_TOKENS_PER_REPLY
 from app.agent.images import FAKE_IMAGE
 from app.agent.instructions import INSTRUCTIONS, instructions_for, profile_instructions
 from app.agent.stores import Profile
@@ -275,12 +275,17 @@ async def test_generuj_obraz_najwyzej_2_obrazy_w_jednej_odpowiedzi() -> None:
     assert len(generated) == 2  # trzeci obraz nie trafił do generatora (nic nie kosztował)
 
 
+def tool_choice(info: AgentInfo) -> object:
+    """tool_choice z ustawień kroku: "none" = model nie może wołać narzędzi (agent.py: TextOnLastStep)."""
+    return (info.model_settings or {}).get("tool_choice")
+
+
 async def test_budzet_tokenow_zabiera_narzedzia_a_odpowiedz_konczy_sie_tekstem() -> None:
-    offered: list[list[str]] = []
+    choices: list[object] = []
 
     def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        offered.append([tool.name for tool in info.function_tools])
-        if not info.function_tools:
+        choices.append(tool_choice(info))
+        if tool_choice(info) == "none":
             return ModelResponse(parts=[TextPart("Odpowiadam bez narzędzi.")], usage=RequestUsage(input_tokens=100))
         # Pierwszy krok zużywa cały budżet odpowiedzi.
         return ModelResponse(
@@ -291,8 +296,24 @@ async def test_budzet_tokenow_zabiera_narzedzia_a_odpowiedz_konczy_sie_tekstem()
     with agent.override(model=FunctionModel(respond)):
         result = await agent.run("Pokaż notatki", deps=memory_deps(), usage_limits=USAGE_LIMITS)
     assert result.output == "Odpowiadam bez narzędzi."
-    assert len(offered) == 2 and "pokaz_notatki" in offered[0] and offered[1] == []
+    assert choices == [None, "none"]
     assert result.usage.total_tokens > MAX_TOKENS_PER_REPLY
+
+
+async def test_limit_krokow_ostatni_krok_bez_narzedzi_konczy_sie_tekstem() -> None:
+    choices: list[object] = []
+
+    def respond(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        # Model, który zawsze woła narzędzie, gdy tylko może.
+        choices.append(tool_choice(info))
+        if tool_choice(info) == "none":
+            return ModelResponse(parts=[TextPart("Tyle zdążyłem sprawdzić.")])
+        return ModelResponse(parts=[ToolCallPart("czas", {}, tool_call_id=f"call-{len(choices)}")])
+
+    with agent.override(model=FunctionModel(respond)):
+        result = await agent.run("Sprawdzaj czas bez końca", deps=memory_deps(), usage_limits=USAGE_LIMITS)
+    assert result.output == "Tyle zdążyłem sprawdzić."
+    assert len(choices) == MAX_STEPS and choices[-2:] == [None, "none"]
 
 
 async def test_diagnostyka_zna_liste_narzedzi() -> None:

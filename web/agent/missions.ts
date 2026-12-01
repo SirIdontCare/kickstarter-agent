@@ -1,6 +1,6 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
-import { addInto, addUsage, newUsage, structure, webResearcher, type Researcher, type Source, type Usage } from "./research";
+import { addUsage, newUsage, researchInto, structure, webResearcher, type Researcher, type Source, type Usage } from "./research";
 
 // ============================================================
 // MISJE (lekcja 8): zadania od danych wejściowych do gotowego wyniku na ekranie.
@@ -67,8 +67,7 @@ const report: Mission = {
   ],
   async run(input, ctx) {
     const temat = input.temat;
-    const research = await ctx.research(`Zbierz aktualne informacje na temat: ${temat}`);
-    addInto(ctx.meter, research.usage);
+    const research = await researchInto(ctx.research, `Zbierz aktualne informacje na temat: ${temat}`, ctx.meter);
     const { wynik, usage } = await structure(reportSchema, REPORT_INSTRUCTIONS, research, `Raport na temat: ${temat}`, ctx.model, ctx.meter);
     const numbers = new Set(research.zrodla.map((source) => source.nr));
     const fakty = wynik.fakty
@@ -120,10 +119,11 @@ const comparison: Mission = {
   async run(input, ctx) {
     const firmy = [input.firma1, input.firma2, input.firma3];
     const kryteria = parseCriteria(input.kryteria);
-    const research = await ctx.research(
+    const research = await researchInto(
+      ctx.research,
       `Znajdź informacje o: ${firmy.join(", ")}. Dla każdej sprawdź: ${kryteria.join(", ")}.`,
+      ctx.meter,
     );
-    addInto(ctx.meter, research.usage);
     const zadanie = `Firmy (kolumny): ${firmy.join(" | ")}\nKryteria (wiersze): ${kryteria.join(" | ")}`;
     const { wynik, usage } = await structure(comparisonSchema, COMPARISON_INSTRUCTIONS, research, zadanie, ctx.model, ctx.meter);
 

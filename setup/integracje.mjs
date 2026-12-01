@@ -13,6 +13,8 @@
 //        Claude Code  → .mcp.json
 //        Codex        → .codex/config.toml
 //        Antigravity  → .agents/mcp_config.json
+//      Plik, który już jest, automat uzupełnia: zmienia tylko swoje serwery, a serwery
+//      i ustawienia dopisane przez Ciebie zostają. Poprzednia wersja zostaje obok jako plik .bak.
 //   4. Sprawdza, czy skille są w miejscach, które czytają agenci (.claude/skills, .agents/skills).
 //   5. Wypisuje, gdzie zalogować się w przeglądarce (OAuth) i jak podać token GitHuba.
 //
@@ -22,10 +24,22 @@
 // ============================================================
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { mergeCodexConfig, mergeJsonConfig } from "./mcp-config.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CHECK_ONLY = process.argv.includes("--sprawdz");
@@ -93,13 +107,11 @@ function claudeConfig(ref) {
   };
 }
 
-function codexConfig(ref) {
+/** Tabele [mcp_servers.*] dla Codex (bez nagłówka pliku). */
+function codexServers(ref) {
   const pw = playwrightCommand();
   const toml = (value) => JSON.stringify(value);
   return [
-    "# Serwery MCP dla Codex w tym projekcie (plik generuje setup/integracje.mjs).",
-    "# Codex czyta ten plik, gdy uznasz projekt za zaufany (trusted).",
-    "",
     "[mcp_servers.supabase]",
     `url = ${toml(supabaseUrl(ref))}`,
     "",
@@ -134,11 +146,38 @@ function antigravityConfig(ref) {
   };
 }
 
-function write(relativePath, content) {
+/** Zapis pliku. Gdy plik już jest i coś się w nim zmienia, poprzednia wersja zostaje obok jako .bak. */
+function write(relativePath, text) {
   const file = join(ROOT, relativePath);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, typeof content === "string" ? content : `${JSON.stringify(content, null, 2)}\n`, "utf8");
-  ok(`zapisano ${relativePath}`);
+  if (!existsSync(file)) {
+    writeFileSync(file, text, "utf8");
+    return ok(`zapisano ${relativePath}`);
+  }
+  if (readFileSync(file, "utf8") === text) return ok(`${relativePath} jest aktualny`);
+  copyFileSync(file, `${file}.bak`);
+  writeFileSync(file, text, "utf8");
+  ok(`zaktualizowano ${relativePath} (poprzednia wersja: ${relativePath}.bak)`);
+}
+
+/** Plik JSON z serwerami MCP: uzupełniamy ten, który już jest. Uszkodzony JSON zastępujemy (kopia w .bak). */
+function writeJson(relativePath, generated) {
+  const file = join(ROOT, relativePath);
+  let existing = null;
+  if (existsSync(file)) {
+    try {
+      existing = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      warn(`${relativePath} nie jest poprawnym plikiem JSON: zapisuję nowy`);
+    }
+  }
+  write(relativePath, `${JSON.stringify(mergeJsonConfig(existing, generated), null, 2)}\n`);
+}
+
+/** Plik Codex: uzupełniamy ten, który już jest (mergeCodexConfig). */
+function writeCodex(relativePath, servers) {
+  const file = join(ROOT, relativePath);
+  write(relativePath, mergeCodexConfig(existsSync(file) ? readFileSync(file, "utf8") : "", servers));
 }
 
 // ---------- skille ----------
@@ -172,6 +211,15 @@ function checkSkills() {
     if (sameFolder(source, copy)) ok(`skill ${name}: Codex, Antigravity (.agents/skills) i Claude Code (.claude/skills)`);
     else if (CHECK_ONLY) warn(`skill ${name}: kopia dla Claude Code jest nieaktualna (uruchom bez --sprawdz)`);
     else {
+      // Starą kopię przenosimy do .claude/skills.bak (poza folder, który czyta Claude Code):
+      // nie zostają w niej pliki usunięte ze wzoru, a zmiany zrobione w kopii nie przepadają.
+      if (existsSync(copy)) {
+        const backup = join(ROOT, ".claude", "skills.bak", name);
+        rmSync(backup, { recursive: true, force: true });
+        mkdirSync(dirname(backup), { recursive: true });
+        renameSync(copy, backup);
+        info(`poprzednia kopia: .claude/skills.bak/${name}`);
+      }
       cpSync(source, copy, { recursive: true });
       ok(`skill ${name}: skopiowano do .claude/skills dla Claude Code`);
     }
@@ -227,9 +275,9 @@ async function main() {
       existsSync(join(ROOT, file)) ? ok(`${file} jest`) : warn(`${file} brak (uruchom bez --sprawdz)`);
     }
   } else if (ref) {
-    write(".mcp.json", claudeConfig(ref));
-    write(".codex/config.toml", codexConfig(ref));
-    write(".agents/mcp_config.json", antigravityConfig(ref));
+    writeJson(".mcp.json", claudeConfig(ref));
+    writeCodex(".codex/config.toml", codexServers(ref));
+    writeJson(".agents/mcp_config.json", antigravityConfig(ref));
   } else warn("bez projektu Supabase nie zapisuję konfiguracji");
 
   console.log("\n4. Skille");

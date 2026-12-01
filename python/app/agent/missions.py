@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from pydantic_ai import RunUsage
 from pydantic_ai.models import Model
 
-from .research import Researcher, Source, add_into, add_usage, structure, web_researcher
+from .research import Researcher, Source, add_usage, research_into, structure, web_researcher
 
 
 class MissionField(BaseModel):
@@ -93,8 +93,7 @@ REPORT_INSTRUCTIONS = (
 
 async def run_report(values: dict[str, str], ctx: MissionContext) -> MissionRun:
     temat = values["temat"]
-    research = await ctx.research(f"Zbierz aktualne informacje na temat: {temat}")
-    add_into(ctx.meter, research.usage)
+    research = await research_into(ctx.research, f"Zbierz aktualne informacje na temat: {temat}", ctx.meter)
     wynik, usage = await structure(
         ReportSchema, REPORT_INSTRUCTIONS, research, f"Raport na temat: {temat}", ctx.model, ctx.meter
     )
@@ -184,8 +183,9 @@ async def run_comparison(values: dict[str, str], ctx: MissionContext) -> Mission
     firmy = [values["firma1"], values["firma2"], values["firma3"]]
     # Kryteria sprawdzamy PRZED wyszukiwaniem: zły formularz nic nie kosztuje.
     kryteria = parse_criteria(values["kryteria"])
-    research = await ctx.research(f"Znajdź informacje o: {', '.join(firmy)}. Dla każdej sprawdź: {', '.join(kryteria)}.")
-    add_into(ctx.meter, research.usage)
+    research = await research_into(
+        ctx.research, f"Znajdź informacje o: {', '.join(firmy)}. Dla każdej sprawdź: {', '.join(kryteria)}.", ctx.meter
+    )
     zadanie = f"Firmy (kolumny): {' | '.join(firmy)}\nKryteria (wiersze): {' | '.join(kryteria)}"
     wynik, usage = await structure(ComparisonSchema, COMPARISON_INSTRUCTIONS, research, zadanie, ctx.model, ctx.meter)
 

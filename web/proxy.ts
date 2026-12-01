@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { pythonUrl } from "@/lib/python-url";
 
 // ============================================================
 // PROXY: kod, który działa przed każdą stroną i każdym endpointem.
@@ -88,7 +89,7 @@ function forwardToPython(path: string, request: NextRequest, accessToken: string
     headers.delete("authorization");
     if (accessToken) headers.set("authorization", `Bearer ${accessToken}`);
   }
-  return withCookies(NextResponse.rewrite(new URL(path, AGENT_API_URL), { request: { headers } }), session);
+  return withCookies(NextResponse.rewrite(pythonUrl(AGENT_API_URL, path), { request: { headers } }), session);
 }
 
 /**
