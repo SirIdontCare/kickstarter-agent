@@ -214,10 +214,10 @@ Playwright pojawia się w projekcie w dwóch rolach. Tutaj to **narzędzie Twoje
 
 | Skill | Kiedy | Co robi |
 |---|---|---|
-| `pawel-protocol` | zanim zaczniesz zmieniać kod | prowadzi przez projektowanie agenta (etapy 0-8 ścieżki zaawansowanej): brief, specyfikacja, architektura, plan, ewaluacje, bezpieczeństwo, wdrożenie, retro; zapisuje dokumenty w `docs/` |
-| `zrob-moja-aplikacje` | gdy wiesz, co budujesz | przerabia aplikację na Twoją: nazwa, charakter, Twoja tabela i narzędzia z zatwierdzaniem, misja, triage, zdarzenia, ewaluacje, testy |
-| `audyt-bezpieczenstwa` | przed wdrożeniem i po każdym nowym narzędziu albo tabeli | sprawdza aplikację jak atakujący: sekrety, logowanie, RLS, prompt injection, wycieki danych, koszty, zależności, wdrożenie; dopisuje ataki do ewaluacji i zapisuje raport w `docs/AUDYT.md` |
-| `mentor-aplikacji` | gdy chcesz rozumieć i zmieniać kod sam | tłumaczy, jak działa aplikacja, prowadzi przez zmianę z podpowiedziami, robi przegląd Twojego kodu, debuguje z Tobą i układa plan ćwiczeń |
+| [`pawel-protocol`](.agents/skills/pawel-protocol/SKILL.md) | zanim zaczniesz zmieniać kod | prowadzi przez projektowanie agenta (etapy 0-8 ścieżki zaawansowanej): brief, specyfikacja, architektura, plan, ewaluacje, bezpieczeństwo, wdrożenie, retro; zapisuje dokumenty w `docs/` |
+| [`zrob-moja-aplikacje`](.agents/skills/zrob-moja-aplikacje/SKILL.md) | gdy wiesz, co budujesz | przerabia aplikację na Twoją: nazwa, charakter, Twoja tabela i narzędzia z zatwierdzaniem, misja, triage, zdarzenia, ewaluacje, testy |
+| [`audyt-bezpieczenstwa`](.agents/skills/audyt-bezpieczenstwa/SKILL.md) | przed wdrożeniem i po każdym nowym narzędziu albo tabeli | sprawdza aplikację jak atakujący: sekrety, logowanie, RLS, prompt injection, wycieki danych, koszty, zależności, wdrożenie; dopisuje ataki do ewaluacji i zapisuje raport w `docs/AUDYT.md` |
+| [`mentor-aplikacji`](.agents/skills/mentor-aplikacji/SKILL.md) | gdy chcesz rozumieć i zmieniać kod sam | tłumaczy, jak działa aplikacja, prowadzi przez zmianę z podpowiedziami, robi przegląd Twojego kodu, debuguje z Tobą i układa plan ćwiczeń |
 
 Wszystkie skille najpierw dopytują: o konkretne przykłady, liczby i to, co się stanie, gdy agent się pomyli. Mgliste odpowiedzi nie przechodzą bez komentarza.
 
@@ -235,7 +235,7 @@ Użyj skilla zrob-moja-aplikacje.
 
 Przed wdrożeniem `Użyj skilla audyt-bezpieczenstwa.`, a gdy chcesz się uczyć: `Użyj skilla mentor-aplikacji.`
 
-Skille są w `.agents/skills/` (Codex, Antigravity) i `.claude/skills/` (Claude Code), w obu miejscach te same. Automat integracji sprawdza, czy są aktualne.
+Skille są w [`.agents/skills/`](.agents/skills/) (Codex, Antigravity) i [`.claude/skills/`](.claude/skills/) (Claude Code), w obu miejscach te same. Kliknij nazwę skilla w tabeli, żeby przeczytać, jak prowadzi rozmowę. Automat integracji sprawdza, czy są aktualne.
 
 ### Wolisz ręcznie?
 
