@@ -45,7 +45,7 @@ Narzędzia agenta (nazwy identyczne w obu wersjach, części `tool-<nazwa>`):
 | `pogoda` | `{ miasto, data? }` | `{ opis, zrodlo, pobrano, ... }` albo `{ blad }` | nie |
 | `waluty` | `{ waluta, kwota? }` | jw. | nie |
 | `swieta` | `{ kodKraju, rok }` | jw. | nie |
-| `wikipedia` | `{ haslo }` | jw. + `link` | nie |
+| `wikipedia` | `{ haslo }` | jw. + `tytul`, `streszczenie`, `link`; model dostaje streszczenie w znaczniku `<wikipedia>` | nie |
 | `czytaj_strone` | `{ adres, pytanie }` | `{ adres, tytul, odpowiedz, fakty: [tekst], linki: [{ tekst, adres }], polecenia, skrocono, opis, zrodlo, pobrano }` albo `{ blad }`; wyciąg z kwarantanny: odpowiedź do 1500 znaków, do 8 faktów, do 5 linków | nie (decyzja autora) |
 | `kalkulator` | `{ dzialanie, a, b }` | `{ wynik, opis }` | nie |
 | `czas` | `{ strefa? }` | `{ dataIso, dzienTygodnia, godzina, opis }` | nie |

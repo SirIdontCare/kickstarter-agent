@@ -1,8 +1,8 @@
 import "server-only";
-import { createMorningBriefing, polishTime, type Trigger } from "@/agent/briefing";
+import { AutomationModelError, createMorningBriefing, polishTime, type Trigger } from "@/agent/briefing";
 import { TIME_ZONE } from "@/agent/config";
 import { dzisiaj } from "@/agent/sources";
-import { hasCronBriefing, saveBriefing } from "./briefings";
+import { hasCronBriefing, logAutomationUsage, saveBriefing } from "./briefings";
 
 // Uruchomienie porannego briefingu (cron albo ręcznie z panelu). Wynik do logów i odpowiedzi.
 
@@ -14,7 +14,13 @@ export async function runMorningBriefing(trigger: Trigger, now: Date = new Date(
   if (trigger === "cron" && (await hasCronBriefing(dzisiaj(TIME_ZONE, now)))) {
     return { trigger, status: "ok", godzina, created: false, message: "Briefing z crona na dziś już jest." };
   }
-  const draft = await createMorningBriefing(trigger, now);
+  let draft;
+  try {
+    draft = await createMorningBriefing(trigger, now);
+  } catch (error) {
+    if (error instanceof AutomationModelError) await logAutomationUsage("briefing", error.usage);
+    throw error;
+  }
   const saved = await saveBriefing(draft);
   return {
     trigger,

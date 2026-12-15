@@ -2,6 +2,7 @@ import { NoObjectGeneratedError, Output, generateText, type LanguageModel } from
 import { z } from "zod";
 import { chatModel } from "./model";
 import type { Usage } from "./research";
+import { stripTags } from "./security";
 import type { KnowledgeStore } from "./tools";
 
 // ============================================================
@@ -92,7 +93,8 @@ async function triageOne(
     const result = await generateText({
       model,
       instructions: TRIAGE_INSTRUCTIONS,
-      prompt: `<mail>\n${email}\n</mail>\n\n<baza_wiedzy>\n${kb}\n</baza_wiedzy>`,
+      // Treść maila nie może zamknąć znacznika i dopisać czegoś poza nim.
+      prompt: `<mail>\n${stripTags(email, "mail", "baza_wiedzy")}\n</mail>\n\n<baza_wiedzy>\n${stripTags(kb, "mail", "baza_wiedzy")}\n</baza_wiedzy>`,
       output: Output.object({ schema: triageSchema }),
     });
     usage.inputTokens = result.usage.inputTokens ?? 0;

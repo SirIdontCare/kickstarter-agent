@@ -20,6 +20,7 @@ from pydantic_ai import Agent, RunUsage
 from pydantic_ai.models import Model
 
 from .config import MODEL_ID
+from .security import strip_tags
 from .stores import KnowledgeChunk, KnowledgeStore
 
 log = logging.getLogger("agent")
@@ -137,7 +138,11 @@ async def triage_one(
     usage = RunUsage()
     try:
         result = await triage_agent.run(
-            f"<mail>\n{email}\n</mail>\n\n<baza_wiedzy>\n{kb}\n</baza_wiedzy>", model=model, usage=usage
+            # Treść maila nie może zamknąć znacznika i dopisać czegoś poza nim.
+            f"<mail>\n{strip_tags(email, 'mail', 'baza_wiedzy')}\n</mail>\n\n"
+            f"<baza_wiedzy>\n{strip_tags(kb, 'mail', 'baza_wiedzy')}\n</baza_wiedzy>",
+            model=model,
+            usage=usage,
         )
     except Exception:
         log.exception("Triage: mail %s nie przeszedł", indeks + 1)

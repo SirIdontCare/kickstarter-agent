@@ -5,7 +5,7 @@ import { INSTRUCTIONS } from "./instructions";
 import { webSearchTool } from "./model";
 import { type PageReader, wyciagDlaModelu } from "./quarantine";
 import { OUTPUT_BLOCKED_MESSAGE, findLeak } from "./security";
-import { pobierzCzas, pobierzKurs, pobierzPogode, pobierzSwieta, pobierzWikipedie, policz, teraz } from "./sources";
+import { pobierzCzas, pobierzKurs, pobierzPogode, pobierzSwieta, pobierzWikipedie, policz, teraz, wikipediaDlaModelu } from "./sources";
 
 // ============================================================
 // NARZĘDZIA AGENTA (lekcje 3-6).
@@ -174,6 +174,8 @@ export function createTools(deps: AgentDeps) {
         haslo: z.string().trim().min(1).max(120).describe("Hasło do wyszukania, np. Gdańsk"),
       }),
       execute: async ({ haslo }) => pobierzWikipedie(haslo),
+      // Model dostaje streszczenie jako dane w <wikipedia>, przeglądarka cały wynik.
+      toModelOutput: ({ output }) => ({ type: "text", value: wikipediaDlaModelu(output) }),
     }),
 
     czytaj_strone: tool({

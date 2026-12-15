@@ -1,6 +1,7 @@
 import "server-only";
 import type { BriefingDraft } from "@/agent/briefing";
 import { MODEL_ID } from "@/agent/config";
+import type { Usage } from "@/agent/research";
 import { supabaseAdmin } from "./supabase-admin";
 
 // ============================================================
@@ -41,6 +42,23 @@ export async function eventSeen(eventId: string): Promise<boolean> {
   return data.length > 0;
 }
 
+/**
+ * Zużycie automatyzacji (cron, webhook) w usage_log, bez użytkownika. Wywołuje je też kod, gdy model
+ * nie odpowiedział (AutomationModelError w agent/briefing.ts): zapis nie może zależeć od sukcesu.
+ * Błąd zapisu trafia tylko do logów.
+ */
+export async function logAutomationUsage(kind: "briefing" | "webhook", usage: Usage): Promise<void> {
+  if (!usage.inputTokens && !usage.outputTokens) return;
+  const { error } = await supabaseAdmin().from("usage_log").insert({
+    user_id: null,
+    kind,
+    model: MODEL_ID,
+    input_tokens: usage.inputTokens,
+    output_tokens: usage.outputTokens,
+  });
+  if (error) console.error("Nie udało się zapisać zużycia automatyzacji:", error.message);
+}
+
 /** Zapis briefingu. created: false, gdy baza odrzuciła dubel (ten sam dzień z crona albo to samo event_id). */
 export async function saveBriefing(
   draft: BriefingDraft,
@@ -63,16 +81,7 @@ export async function saveBriefing(
 
   // Koszt automatyzacji trafia do rejestru zużycia (bez użytkownika), także gdy baza
   // odrzuciła dubel: model już odpowiedział, więc tokeny są zużyte.
-  if (draft.usage.inputTokens || draft.usage.outputTokens) {
-    const logged = await admin.from("usage_log").insert({
-      user_id: null,
-      kind: draft.trigger === "webhook" ? "webhook" : "briefing",
-      model: MODEL_ID,
-      input_tokens: draft.usage.inputTokens,
-      output_tokens: draft.usage.outputTokens,
-    });
-    if (logged.error) console.error("Nie udało się zapisać zużycia automatyzacji:", logged.error.message);
-  }
+  await logAutomationUsage(draft.trigger === "webhook" ? "webhook" : "briefing", draft.usage);
 
   if (error?.code === UNIQUE_VIOLATION) return { created: false };
   if (error) throw new Error(error.message);

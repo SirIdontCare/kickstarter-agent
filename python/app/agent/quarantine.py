@@ -82,7 +82,19 @@ class PageReader(Protocol):
     async def read(self, adres: str, pytanie: str) -> dict[str, Any]: ...
 
 
-_URL = re.compile(r"\b(?:https?://|www\.)\S+", re.IGNORECASE)
+# Adres to także zapis bez https:// („zly.example/?dane=…”, „pin.zly.example”, „sklep.pl”).
+# Nazwy w rodzaju „Next.js” zostają: jedna kropka, bez ścieżki i bez popularnej końcówki domeny.
+_URL = re.compile(
+    "|".join(
+        [
+            r"\b(?:https?://|www\.)\S+",  # z protokołem albo www.
+            r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\.[a-z]{2,}\b\S*",  # co najmniej dwie kropki (np. dane w subdomenie)
+            r"\b[a-z0-9-]+\.[a-z]{2,}[/?#]\S*",  # domena ze ścieżką albo zapytaniem
+            r"\b[a-z0-9-]+\.(?:com|pl|net|org|io|eu|dev|app|info|biz|xyz|me|co|ai|uk|de|ru|cn|site|online|shop|top|ly|gg|cc)\b",  # domena z popularną końcówką
+        ]
+    ),
+    re.IGNORECASE,
+)
 _TAG = re.compile(r"</?\s*strona\b[^>]*>", re.IGNORECASE)
 
 

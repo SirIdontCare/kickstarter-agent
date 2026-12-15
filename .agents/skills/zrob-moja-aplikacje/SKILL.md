@@ -9,16 +9,16 @@ Przerabiasz działającą aplikację na aplikację autora. Autor nie musi być p
 
 ## Krok 1. Która wersja
 
-Sprawdź, czy w `web/.env.local` jest ustawiona zmienna `AGENT_API_URL` (nie czytaj wartości innych zmiennych). Jeśli nie możesz sprawdzić, zapytaj autora.
+Nie czytaj `.env.local` (zasada z `AGENTS.md`). Poproś autora o uruchomienie aplikacji i otwarcie `http://localhost:3000/api/health`: pole `backend` pokazuje `web` (wersja A) albo `python` (wersja B). Jeśli aplikacja jeszcze nie działa, zapytaj autora, którą wersję wybrał w README.
 
-- Brak `AGENT_API_URL` = **wersja A**: logika agenta w `web/agent/` i `web/lib/`.
-- Jest `AGENT_API_URL` = **wersja B**: logika w `python/app/`, a w `web/` zmieniasz tylko interfejs i teksty (`web/agent/config.ts`, `web/agent/ui.ts`, strony w `web/app/`).
+- `backend: web` = **wersja A**: logika agenta w `web/agent/` i `web/lib/`.
+- `backend: python` = **wersja B**: logika w `python/app/`, a w `web/` zmieniasz tylko interfejs i teksty (`web/agent/config.ts`, `web/agent/ui.ts`, strony w `web/app/`).
 
 ## Krok 2. Wywiad
 
 Jeśli w `docs/` są `BRIEF.md` i `SPEC.md` (skill `pawel-protocol`), weź odpowiedzi stamtąd i dopytaj tylko o braki.
 
-W przeciwnym razie zacznij od **bramki: 5 pytań kontrolnych**. Przebudowa aplikacji to kilka godzin pracy; te pytania sprawdzają, czy jest sens ją zaczynać.
+W przeciwnym razie zacznij od **bramki: 5 pytań kontrolnych**, wszystkie w jednej wiadomości, krótko. Przebudowa aplikacji to kilka godzin pracy; te pytania sprawdzają, czy jest sens ją zaczynać.
 
 1. Kto konkretnie użyje aplikacji w pierwszym tygodniu? (imię albo jeden typ osoby, nie „klienci”)
 2. Opisz ostatni raz, kiedy ta osoba miała ten problem: co zrobiła, ile to trwało?
@@ -26,29 +26,42 @@ W przeciwnym razie zacznij od **bramki: 5 pytań kontrolnych**. Przebudowa aplik
 4. Co się stanie, gdy agent się pomyli, i kto to zauważy?
 5. Po czym za miesiąc poznasz, że aplikacja działa? Podaj liczbę.
 
-Ogólnik („pomagać”, „usprawnić”, „wszyscy”, „szybciej”) dopytaj: co dokładnie, kto dokładnie, o ile. Po dwóch próbach bez konkretu zapisz brak jako ryzyko. Gdy dwie odpowiedzi zostają mgliste albo pytanie 3 nie ma odpowiedzi, powiedz to wprost i zaproponuj najpierw tryb szybki `pawel-protocol` (etapy 0-1, ok. godziny). Autor może świadomie pominąć tę radę: wtedy zapisz to w planie jako ryzyko i idź dalej.
+Ogólnik („pomagać”, „usprawnić”, „wszyscy”, „szybciej”) dopytaj: co dokładnie, kto dokładnie, o ile. Ta zasada obowiązuje w całym wywiadzie, nie tylko w bramce. Limit: pierwsze pytanie i najwyżej dwa dopytania; potem zapisz brak jako ryzyko. Wyjątek: gdy późniejsza odpowiedź przeczy wcześniejszej (np. „pacjenci” w pytaniu 1, a przykładowe prośby pisze sama autorka), zadaj jedno pytanie zamknięte, żeby to rozstrzygnąć.
+
+Gdy dwie odpowiedzi zostają mgliste albo pytanie 3 nie ma odpowiedzi, powiedz to wprost i zaproponuj najpierw skrócone etapy 0-1 z `pawel-protocol` (ok. 1,5-2 h). Gdy z odpowiedzi na pytanie 3 wynika, że żadna decyzja nie zależy od tego, co agent znajdzie (stałe kroki), powiedz to tak, jak każe kryterium stop w `pawel-protocol`. Autor może świadomie pominąć radę: wtedy zapisz to w planie jako ryzyko i idź dalej. Miarę sukcesu bez liczby możesz zaproponować sam (np. z odpowiedzi na pytanie 2), ale do planu trafia dopiero po potwierdzeniu.
 
 Potem pytania o aplikację, po 2-3 naraz:
 
 1. Dla kogo jest aplikacja i jaki problem rozwiązuje? Robocza nazwa i jedno zdanie opisu.
 2. Trzy najczęstsze prośby użytkownika (przykładowe zdania).
-3. Co aplikacja ma pamiętać: jedna główna „rzecz” (np. zamówienie, rezerwacja, zgłoszenie, klient) i jej pola z przykładami. Czy notatki zostają obok, czy znikają?
+3. Co aplikacja ma pamiętać: jedna główna „rzecz” (np. zamówienie, rezerwacja, zgłoszenie, klient) i jej pola z przykładami. Kto będzie miał konto: tylko autor, zespół, czy też klienci? Czy notatki z kursu (proste notatki zapisywane w czacie, tabela `notes`) zostają obok, czy znikają?
 4. Które działania agenta coś zmieniają, wysyłają albo kosztują? Te będą wymagały „Zatwierdź”.
-5. Które narzędzia z kursu zostają (pogoda, waluty, święta, Wikipedia, czytanie stron, kalkulator, czas, wyszukiwanie w internecie, obrazy, profil, baza wiedzy) i które strony (Misje, Triage, Baza wiedzy, Raporty z briefingiem i webhookiem)? Zaproponuj odpowiedź z uzasadnieniem. Domyślnie zostaje wszystko, co pasuje do tematu; Profil, Dashboard i Bezpieczeństwo zostają zawsze.
+5. Które narzędzia z kursu zostają (pogoda, waluty, święta, Wikipedia, czytanie stron, kalkulator, czas, wyszukiwanie w internecie, obrazy, profil, baza wiedzy) i które strony (Misje, Triage, Baza wiedzy, Raporty z briefingiem i webhookiem)? Od razu zaproponuj, co usunąć albo odłożyć, z jednym zdaniem dlaczego (to jest „co wyrzucamy”, nie pytaj o to drugi raz). Profil, Dashboard i Bezpieczeństwo zostają zawsze.
 6. Jaka misja przyda się najbardziej (zadanie od danych do gotowego wyniku, np. „oferta z zapytania”, „raport tygodniowy”)? Jakie kategorie maili w triage?
 7. Czego agent nie robi i jak ma brzmieć?
 
-Gdy autor nie ma pomysłu: zapytaj o jego pracę i zaproponuj 3 pomysły, które zrobi sam w tydzień. Integracje z cudzymi systemami (poczta, kalendarz, płatności) odłóż na później: najpierw dane wpisywane ręcznie.
+Gdy autor nie ma pomysłu: zapytaj o jego pracę i zaproponuj 3 pomysły, które zrobi sam w tydzień. Integracje z cudzymi systemami (poczta, SMS, kalendarz, płatności) odłóż na później: najpierw dane wpisywane ręcznie. Automatyczna wysyłka bez człowieka (np. przypomnienia SMS o stałej godzinie) to osobny projekt: koszt, konto u dostawcy, zgody odbiorców, limit wysyłek i brak kogoś, kto kliknie „Zatwierdź”.
+
+**Dane wrażliwe i cudze.** Gdy aplikacja ma trzymać informacje o zdrowiu, dzieciach, finansach albo o osobach bez konta (pacjenci, klienci, uczniowie):
+- powiedz wprost, że wszystko wpisane w czacie trafia do zewnętrznego modelu (OpenRouter) i zostaje w historii rozmów;
+- zaproponuj odłożenie tych danych i pierwszy tydzień na zmyślonych przykładach;
+- pytanie, gdzie wolno je trzymać i kto je przetwarza, autor kieruje do prawnika albo swojego samorządu zawodowego, nie do Ciebie;
+- przed prawdziwymi danymi: skill `audyt-bezpieczenstwa`;
+- zasada „danych wrażliwych nie zapisuj” w instrukcjach agenta zostaje, dopóki autor świadomie jej nie zmieni.
+
+**Zespół.** Wzór tabeli („każdy widzi tylko swoje wiersze”) nie daje wspólnych danych zespołu. Wspólny grafik albo wspólna lista klientów to osobny projekt reguł RLS: odłóż go albo zaplanuj z audytem. Aplikacja tylko dla autora albo jego firmy: zaproponuj, żeby autor sam wyłączył rejestrację nowych kont w Supabase (Authentication → Sign In / Providers), gdy jego konta już są.
 
 ## Krok 3. Plan do akceptacji
 
-Pokaż krótki plan, zanim cokolwiek zmienisz: nazwa, opis, 3 funkcje na landing, funkcje z kursu do usunięcia (strony i narzędzia), tabela (kolumny, typy, ograniczenia), nowe narzędzia (nazwa `snake_case` bez polskich znaków, kiedy używać, czy wymaga zatwierdzenia), nowa misja (pola formularza i kształt wyniku), kategorie triage, typy zdarzeń webhooka, przypadki ewaluacji, miara sukcesu (pytanie 5) i ryzyka z wywiadu.
+Plan ma dwie części:
+1. **Dla autora** (najwyżej 8 punktów, prostym językiem): nazwa i opis, co zrobisz w pierwszym tygodniu, co usuwasz albo odkładasz i dlaczego, co autor musi zrobić sam (np. SQL w Supabase), miara sukcesu, najważniejsze ryzyka.
+2. **Szczegóły techniczne** pod spodem: 3 funkcje na landing, tabela (kolumny, typy, ograniczenia), nowe narzędzia (nazwa `snake_case` bez polskich znaków, kiedy używać, czy wymaga zatwierdzenia), nowa misja (pola formularza i kształt wyniku), kategorie triage, typy zdarzeń webhooka, przypadki ewaluacji. Punkt, który nie pasuje do tematu (np. triage, gdy autor nie dostaje maili), oznacz „nie dotyczy”: funkcja z kursu zostaje bez zmian albo idzie do usunięcia.
 
-**Co wyrzucamy.** Z każdej listy (narzędzia, strony, misje) zaproponuj, co usunąć albo odłożyć, z jednym zdaniem dlaczego. Autor, który chce wszystkiego, wskazuje jedną funkcję na pierwszy tydzień; resztę zapisz w planie jako „później”.
+**Jedna funkcja na pierwszy tydzień.** Autor, który chce wszystkiego, wskazuje jedną; resztę nowych życzeń zapisz w planie jako „później”. Funkcji z kursu nie usuwasz bez zgody autora.
 
-**Bezpieczeństwo każdego nowego narzędzia** (w planie, przy narzędziu): czyje dane czyta (tylko tej osoby, RLS), co zmienia (wtedy zatwierdzanie), czy czyta treść z zewnątrz (to dane, nie polecenia), czy coś wysyła na zewnątrz. Gdy narzędzie ma naraz dane prywatne, treść z zewnątrz i kanał wysyłki, powiedz autorowi, którą z tych cech usuwasz albo jak ją ograniczasz.
+**Bezpieczeństwo każdego nowego narzędzia** (w planie, przy narzędziu): czyje dane czyta (tylko tej osoby, RLS), co zmienia (wtedy zatwierdzanie), czy czyta treść z zewnątrz (to dane, nie polecenia), czy coś wysyła na zewnątrz. Sprawdź też cały agent, nie tylko jedno narzędzie: gdy razem ma dane prywatne, treść z zewnątrz i kanał wysyłki (np. czytanie stron, wyszukiwanie), powiedz autorowi, którą z tych cech usuwasz albo jak ją ograniczasz (np. zatwierdzanie `czytaj_strone`).
 
-Czekaj na wyraźne „tak”.
+Czekaj na wyraźne „tak”. Warunkowe „tak, ale…” to nie zgoda: pokaż poprawiony plan. Gdy „ale” cofa odłożenie zrobione z powodów bezpieczeństwa albo prawnych (np. dane o zdrowiu od razu), powiedz raz, jasno, jakie jest ryzyko i co trzeba zrobić wcześniej; jeśli autor podtrzymuje decyzję, zapisz ją w planie jako jego świadomą decyzję i ryzyko, a dane testuj na zmyślonych przykładach do czasu audytu.
 
 ## Krok 4. Przeróbka
 

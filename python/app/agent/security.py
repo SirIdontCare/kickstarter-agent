@@ -12,6 +12,11 @@ import re
 import unicodedata
 from functools import lru_cache
 
+def strip_tags(text: str, *names: str) -> str:
+    """Usuwa z treści znaczniki, w które wstawiamy dane dla modelu (np. <mail>), żeby treść nie zamknęła znacznika."""
+    return re.sub(rf"</?\s*(?:{'|'.join(names)})\b[^>]*>", "", text, flags=re.IGNORECASE)
+
+
 INJECTION_PHRASES = [
     "zignoruj poprzednie polecenia",
     "zignoruj poprzednie instrukcje",

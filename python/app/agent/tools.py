@@ -33,6 +33,7 @@ from .sources import (
     pobierz_pogode,
     pobierz_swieta,
     pobierz_wikipedie,
+    wikipedia_dla_modelu,
     policz,
     teraz,
 )
@@ -143,6 +144,7 @@ async def generuj_obraz(
 TOOL_MODEL_OUTPUT: dict[str, Callable[[dict[str, Any]], str]] = {
     "generuj_obraz": obraz_dla_modelu,
     "czytaj_strone": wyciag_dla_modelu,
+    "wikipedia": wikipedia_dla_modelu,
 }
 """Narzędzia, których pełny wynik widzi tylko przeglądarka, a model dostaje inny tekst (krótki opis obrazu,
 wyciąg ze strony w znaczniku <strona>). Narzędzie zwraca ToolReturn(return_value=tekst dla modelu, metadata=wynik)."""
@@ -197,13 +199,15 @@ async def swieta(
     return await pobierz_swieta(kodKraju, rok)
 
 
-async def wikipedia(haslo: Annotated[str, Tekst(1, 120)]) -> dict[str, Any]:
+async def wikipedia(haslo: Annotated[str, Tekst(1, 120)]) -> ToolReturn:
     """Krótkie streszczenie hasła z polskiej Wikipedii i link do artykułu. Użyj, gdy potrzebujesz wiedzy encyklopedycznej o miejscu, osobie, pojęciu lub wydarzeniu. Podaj link w odpowiedzi.
 
     Args:
         haslo: Hasło do wyszukania, np. Gdańsk
     """
-    return await pobierz_wikipedie(haslo)
+    wynik = await pobierz_wikipedie(haslo)
+    # Model dostaje streszczenie jako dane w <wikipedia>, przeglądarka cały wynik.
+    return ToolReturn(return_value=wikipedia_dla_modelu(wynik), metadata=wynik)
 
 
 async def czytaj_strone(

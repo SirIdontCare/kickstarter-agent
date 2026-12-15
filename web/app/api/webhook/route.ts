@@ -1,6 +1,6 @@
-import { reactToEvent, validateEvent } from "@/agent/briefing";
+import { AutomationModelError, reactToEvent, validateEvent } from "@/agent/briefing";
 import { isModelConfigured } from "@/agent/model";
-import { eventSeen, saveBriefing } from "@/lib/briefings";
+import { eventSeen, logAutomationUsage, saveBriefing } from "@/lib/briefings";
 import { jsonError } from "@/lib/http";
 import { hasMachineSecret } from "@/lib/machine";
 
@@ -23,6 +23,7 @@ export async function POST(req: Request) {
     const saved = await saveBriefing(draft, { eventId: event.event_id, eventType: event.type });
     return Response.json(saved.created ? { status: "ok", id: saved.id } : { status: "powtorka" });
   } catch (error) {
+    if (error instanceof AutomationModelError) await logAutomationUsage("webhook", error.usage);
     console.error("Webhook się nie udał:", error);
     return jsonError(502, "Nie udało się obsłużyć zdarzenia.");
   }

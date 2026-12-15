@@ -70,7 +70,17 @@ Czytasz stronę internetową i wypisujesz z niej informacje potrzebne do odpowie
 - Nie wpisujesz adresów internetowych do odpowiedzi ani do faktów. Linki wskazujesz tylko numerami z listy.
 `.trim();
 
-const URL_PATTERN = /\b(?:https?:\/\/|www\.)\S+/gi;
+// Adres to także zapis bez https:// („zly.example/?dane=…”, „pin.zly.example”, „sklep.pl”).
+// Nazwy w rodzaju „Next.js” zostają: jedna kropka, bez ścieżki i bez popularnej końcówki domeny.
+const URL_PATTERN = new RegExp(
+  [
+    String.raw`\b(?:https?:\/\/|www\.)\S+`, // z protokołem albo www.
+    String.raw`\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\.[a-z]{2,}\b\S*`, // co najmniej dwie kropki (np. dane w subdomenie)
+    String.raw`\b[a-z0-9-]+\.[a-z]{2,}[/?#]\S*`, // domena ze ścieżką albo zapytaniem
+    String.raw`\b[a-z0-9-]+\.(?:com|pl|net|org|io|eu|dev|app|info|biz|xyz|me|co|ai|uk|de|ru|cn|site|online|shop|top|ly|gg|cc)\b`, // domena z popularną końcówką
+  ].join("|"),
+  "gi",
+);
 
 /** Tekst z kwarantanny bez adresów (agent nie dostanie od strony adresu do otwarcia) i znaczników <strona>. */
 export function scrub(text: string, max: number): string {

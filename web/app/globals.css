@@ -1231,6 +1231,12 @@ textarea {
   color: var(--muted);
 }
 
+/* Obrazek z odpowiedzi modelu nie jest ładowany (components/Markdown.tsx): zostaje sam opis. */
+.md-img {
+  color: var(--muted);
+  font-style: italic;
+}
+
 .md table {
   font-size: 0.92rem;
 }

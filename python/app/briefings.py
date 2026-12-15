@@ -13,7 +13,9 @@ from typing import Any, TypedDict
 from postgrest import APIError, AsyncPostgrestClient
 from postgrest.types import ReturnMethod
 
-from .agent.briefing import BriefingDraft, Trigger, WebhookEvent, create_morning_briefing, polish_time
+from pydantic_ai import RunUsage
+
+from .agent.briefing import AutomationModelError, BriefingDraft, Trigger, WebhookEvent, create_morning_briefing, polish_time
 from .agent.config import MODEL_ID, TIME_ZONE
 from .agent.sources import dzisiaj
 
@@ -41,6 +43,30 @@ async def event_seen(db: AsyncPostgrestClient, event_id: str) -> bool:
     """Czy to zdarzenie (event_id) już obsłużyliśmy?"""
     result = await db.from_("agent_briefings").select("id").eq("event_id", event_id).limit(1).execute()
     return len(result.data) > 0
+
+
+async def log_automation_usage(db: AsyncPostgrestClient, kind: str, usage: RunUsage) -> None:
+    """Zużycie automatyzacji (cron, webhook) w usage_log, bez użytkownika. Wywołuje je też kod, gdy model
+    nie odpowiedział (AutomationModelError): zapis nie może zależeć od sukcesu. Błąd zapisu trafia tylko do logów."""
+    if not (usage.input_tokens or usage.output_tokens):
+        return
+    try:
+        await (
+            db.from_("usage_log")
+            .insert(
+                {
+                    "user_id": None,
+                    "kind": kind,
+                    "model": MODEL_ID,
+                    "input_tokens": usage.input_tokens,
+                    "output_tokens": usage.output_tokens,
+                },
+                returning=ReturnMethod.minimal,
+            )
+            .execute()
+        )
+    except Exception:
+        log.exception("Nie udało się zapisać zużycia automatyzacji")
 
 
 async def save_briefing(
@@ -74,24 +100,7 @@ async def save_briefing(
 
     # Koszt automatyzacji trafia do rejestru zużycia (bez użytkownika), także gdy baza
     # odrzuciła dubel: model już odpowiedział, więc tokeny są zużyte.
-    if draft.usage.input_tokens or draft.usage.output_tokens:
-        try:
-            await (
-                db.from_("usage_log")
-                .insert(
-                    {
-                        "user_id": None,
-                        "kind": "webhook" if draft.trigger == "webhook" else "briefing",
-                        "model": MODEL_ID,
-                        "input_tokens": draft.usage.input_tokens,
-                        "output_tokens": draft.usage.output_tokens,
-                    },
-                    returning=ReturnMethod.minimal,
-                )
-                .execute()
-            )
-        except Exception:
-            log.exception("Nie udało się zapisać zużycia automatyzacji")
+    await log_automation_usage(db, "webhook" if draft.trigger == "webhook" else "briefing", draft.usage)
 
     if duplicate:
         return SavedBriefing(created=False)
@@ -150,7 +159,11 @@ async def run_morning_briefing(
             "created": False,
             "message": "Briefing z crona na dziś już jest.",
         }
-    draft = await create_morning_briefing(trigger, now)
+    try:
+        draft = await create_morning_briefing(trigger, now)
+    except AutomationModelError as error:
+        await log_automation_usage(db, "briefing", error.usage)
+        raise
     saved = await save_briefing(db, draft)
     return {
         "trigger": trigger,

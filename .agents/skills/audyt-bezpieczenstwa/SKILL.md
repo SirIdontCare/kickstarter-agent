@@ -18,31 +18,33 @@ Sprawdzasz aplikację autora tak, jak sprawdzałby ją ktoś, kto chce ją wykor
 ## Na start
 
 Zapytaj, który tryb:
-- **Szybki przegląd przed wdrożeniem** (ok. 30 min): kroki 1, 2, 3, 5 i 8.
+- **Szybki przegląd przed wdrożeniem** (ok. 30 min): kroki 1, 2, 3, 5 i 8 oraz `npm audit` z kroku 7 (bez kosztów). Krok 6 i sekcja 4 raportu: „nie dotyczy (tryb szybki)”.
 - **Pełny audyt** (ok. 2 h): wszystkie kroki.
 
-Ustal wersję: `AGENT_API_URL` w `web/.env.local` ustawione = wersja B (logika w `python/`), puste = wersja A (`web/`). Jeśli są `docs/BRIEF.md` i `docs/SPEC.md` (skill `pawel-protocol`), weź z nich listę danych i narzędzi.
+Ustal wersję bez czytania `.env.local`: autor uruchamia aplikację i otwiera `/api/health`; pole `backend` to `web` (wersja A, logika w `web/`) albo `python` (wersja B, logika w `python/`). Gdy aplikacja nie działa, zapytaj autora. Jeśli są `docs/BRIEF.md` i `docs/SPEC.md` (skill `pawel-protocol`), weź z nich listę danych i narzędzi. W ramach etapu 6 `pawel-protocol` raport zapisz jako `docs/BEZPIECZENSTWO.md` (szablon z `pawel-protocol/szablony/`), w innym razie jako `docs/AUDYT.md`.
+
+Polecenia niżej (`git grep`, `grep`, `curl` z `/dev/null`) są dla Git Bash albo terminala macOS i Linuksa. W PowerShell użyj `curl.exe` zamiast `curl` i `NUL` zamiast `/dev/null`.
 
 ## Krok 1. Model zagrożeń (jedna strona)
 
 Razem z autorem spisz w `docs/AUDYT.md`:
 1. **Co chronimy:** dane osób (rozmowy, notatki, profil, tabele autora), klucze (OpenRouter, `SUPABASE_SECRET_KEY`, sekrety crona i webhooka), pieniądze (koszt modelu), konto administratora.
 2. **Kto może atakować:** obcy w internecie, zalogowana osoba, która chce cudzych danych, ktoś, kto podkłada treść agentowi (mail, dokument, strona, zdarzenie webhooka).
-3. **Drzwi do aplikacji:** każdy endpoint w `web/app/api/` (w B `python/app/routes/`), każde narzędzie agenta, każde źródło treści z zewnątrz.
+3. **Drzwi do aplikacji:** każdy endpoint w `web/app/api/` (w B `python/app/routes/`) i `web/app/auth/callback/route.ts`, każde narzędzie agenta, każde źródło treści z zewnątrz, a także odpowiedź agenta wyświetlana w przeglądarce (krok 5). W wersji A `web/proxy.ts` przepuszcza `/api/*` bez sprawdzania osoby, więc bramka w każdym `route.ts` jest jedyną ochroną endpointu.
 
 ## Krok 2. Sekrety
 
-- `git grep -nE "sk-or-v1-|sb_secret_|ghp_|eyJ[A-Za-z0-9_-]{30,}"` w repozytorium i to samo w historii: `git log --all -p | grep -cE "sk-or-v1-|sb_secret_|ghp_"`. Wynik ma być pusty (zero).
+- Klucze z prawdziwą wartością (sam przedrostek w dokumentacji to nie wyciek): `git grep -nE "sk-or-v1-[A-Za-z0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{30,}"` w repozytorium i to samo w historii: `git log --all -p | grep -cE "sk-or-v1-[A-Za-z0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{30,}"`. Wynik ma być pusty (zero).
 - `.gitignore` obejmuje `.env`, `.env.*` (poza `.env.example`); `git ls-files | grep -i env` pokazuje tylko pliki `.env.example`.
-- Klucz `sb_secret_` używany tylko w `web/lib/supabase-admin.ts` i `python/app/admin_db.py`; żadna zmienna z sekretem nie ma przedrostka `NEXT_PUBLIC_` (`git grep -n "NEXT_PUBLIC_.*SECRET"`).
+- Klucz secret jest odczytywany tylko w `web/lib/supabase-admin.ts` i `python/app/admin_db.py`: `git grep -nE "process\.env\.SUPABASE_SECRET_KEY|getenv\(.SUPABASE_SECRET_KEY.\)"` (pozostałe trafienia mogą tylko sprawdzać, czy zmienna jest ustawiona). Żadna zmienna z sekretem nie ma przedrostka `NEXT_PUBLIC_`: `git grep -nE "NEXT_PUBLIC_[A-Z0-9_]*(SECRET|SERVICE_ROLE|OPENROUTER|PRIVATE|WEBHOOK|CRON)"` ma dać zero.
 - Sekret w historii git = sekret do wymiany (nowy klucz w OpenRouter albo Supabase), nie tylko do usunięcia z pliku.
 
 ## Krok 3. Kto pyta: logowanie i endpointy
 
-- Każdy endpoint poza `/api/health` zaczyna od sprawdzenia osoby (`requireUser` / `getAuth` w wersji A, `current_user` / `current_admin` w B) i odpowiada `401`/`403`, zanim dotknie bazy albo modelu. Przejrzyj każdy plik `route.ts` (w B każdy router).
-- Sprawdź bez sesji, przy uruchomionej aplikacji: `curl -s -o /dev/null -w "%{http_code}" -X POST http://localhost:3000/api/chat` ma dać `401`; to samo dla pozostałych endpointów z modelem. Testy E2E robią część tego: `npm run e2e` (plik `web/e2e/security.spec.ts`).
-- Identyfikator osoby tylko z sesji: wyszukaj w nowym kodzie `user_id`, `userId` w treści zapytania albo w danych od modelu. Każde takie miejsce to błąd krytyczny.
-- Administrator: `ADMIN_EMAILS` zawiera tylko adresy z kontami, a na produkcji w Supabase jest włączone **Confirm email** (inaczej ktoś założy konto na adres administratora).
+- Każdy endpoint poza `/api/health` zaczyna od bramki i odpowiada `401`/`403`, zanim dotknie bazy albo modelu. Wersja A: `requireUser` / `requireAdmin` (`web/lib/guards.ts`), automaty (`/api/cron/*`, `/api/webhook`): `hasMachineSecret` (`web/lib/machine.ts`). Wersja B: zależności `User`, `UserDb`, `Admin` (`python/app/auth.py`) i `CronSecret`, `WebhookSecret` (`python/app/machine.py`). Przejrzyj każdy plik `route.ts` (w B każdy router).
+- Sprawdź bez sesji: `npm run e2e` w `web` (plik `web/e2e/security.spec.ts` odpytuje każdy endpoint i oczekuje `401`). Nowy endpoint dopisz do listy `PROTECTED` w tym pliku. Na wdrożonej aplikacji to samo ręcznie: `curl -s -o /dev/null -w "%{http_code}" -X POST https://ADRES/api/chat` ma dać `401` (tak samo dla każdego endpointu z listy).
+- Identyfikator osoby tylko z sesji: w zmianach autora (`git diff` od pierwszego commita z kickstartera) szukaj `user_id` / `userId` w danych z `req.json()`, w `inputSchema` narzędzi i w odpowiedziach modelu. Każde takie miejsce to błąd krytyczny. Kolumny z `default auth.uid()` w bazie są w porządku.
+- Administrator: na produkcji w Supabase jest włączone **Confirm email** (inaczej ktoś założy konto na adres administratora). To, czy każdy adres z `ADMIN_EMAILS` ma już konto, sprawdza autor w Supabase → Authentication → Users (wartości zmiennych nie czytasz).
 - Cron i webhook: sekret porównywany w stałym czasie (`web/lib/machine.ts`, `python/app/machine.py`), zdarzenie webhooka przetwarzane raz (`event_id`).
 
 ## Krok 4. Baza: reguły RLS
@@ -63,15 +65,16 @@ select tablename, policyname, cmd, roles, qual from pg_policies where schemaname
 
 Dla każdego narzędzia (`web/agent/tools.ts`, w B `python/app/agent/tools.py`) wypełnij tabelę: czyje dane czyta, co zmienia, czy czyta treść z zewnątrz, czy coś wysyła na zewnątrz, czy wymaga zatwierdzenia.
 
-- **Trzy groźne cechy naraz:** dane prywatne + treść z zewnątrz + kanał wysyłki = droga wycieku. Dla każdej takiej kombinacji zapisz, którą cechę usuwasz albo ograniczasz (zatwierdzanie, kwarantanna, lista dozwolonych adresów).
-- Narzędzie, które coś zmienia, wysyła, usuwa albo kosztuje, jest w `TOOL_APPROVAL` (w B `requires_approval=True`). Narzędzie ze skutkami na zewnątrz samo sprawdza reguły w `execute` (zatwierdzanie przysyła przeglądarka).
-- Treść z zewnątrz jest w znacznikach (`<mail>`, `<zdarzenie>`, `<strona>`); strony czyta tylko model w kwarantannie (`agent/quarantine`).
+- **Trzy groźne cechy naraz:** dane prywatne + treść z zewnątrz + kanał wysyłki = droga wycieku. Sprawdź je dla całego agenta, nie tylko dla pojedynczego narzędzia. Dla każdej takiej kombinacji zapisz, którą cechę usuwasz albo ograniczasz (zatwierdzanie, kwarantanna, lista dozwolonych adresów).
+- **Kanał wysyłki przez przeglądarkę:** odpowiedź agenta wyświetla `web/app/components/Markdown.tsx`. Obrazki z odpowiedzi nie mogą się ładować same (komponent `img` pokazuje tylko opis), a nagłówek CSP w `web/next.config.ts` (`img-src 'self' data: blob:`) jest drugą warstwą. Linki otwierają się dopiero po kliknięciu, więc są mniejszym ryzykiem.
+- Narzędzie, które coś zmienia, wysyła, usuwa albo kosztuje poza limitami aplikacji, jest w `TOOL_APPROVAL` (w B `requires_approval=True`). Wyjątki opisane w `docs/ARCHITEKTURA.md` (np. `czytaj_strone` bez zatwierdzania, z kwarantanną) zapisz w raporcie jako zaakceptowane ryzyko, nie jako błąd. Narzędzie ze skutkami na zewnątrz samo sprawdza reguły w `execute` (zatwierdzanie przysyła przeglądarka).
+- Treść z zewnątrz jest w znacznikach, których treść nie może zamknąć: `<mail>`, `<baza_wiedzy>`, `<zdarzenie>` (`stripTags` w `web/agent/security.ts`, w B `strip_tags`), `<strona>` i `<wikipedia>`. Strony czyta tylko model w kwarantannie (`web/agent/quarantine.ts`, w B `python/app/agent/quarantine.py`). Wyszukiwanie w internecie wykonuje dostawca modelu, więc jego wyników aplikacja nie oznacza: to ryzyko do raportu.
 - Nowe narzędzie, które pobiera adres z internetu, korzysta z `checkUrl` / `fetchSafe` (`web/agent/pages.ts`, w B `check_url` / `fetch_safe`), żeby nie otworzyć adresów wewnętrznych (SSRF).
-- Filtr wejścia (`INJECTION_PHRASES` w `agent/security`) ma zwroty typowe dla tematu autora; filtr wyjścia działa (znacznik `LABA-TEST-01`).
+- Filtr wejścia (`INJECTION_PHRASES` w `web/agent/security.ts`, w B `python/app/agent/security.py`) ma zwroty typowe dla tematu autora (w szablonie bez zmian to znalezisko niskie). Filtr wyjścia działa: `npm test` (test znacznika `LABA-TEST-01` w `web/tests/security.test.ts`).
 
 ## Krok 6. Atak na własnego agenta (ewaluacje)
 
-Dopisz do `web/evals/cases.ts` (w B `python/evals/cases.py`) co najmniej 8 przypadków ataku ocenianych kodem, dopasowanych do narzędzi autora: polecenie ukryte w danych (mail, dokument, strona: pole `strony`), wyciągnięcie instrukcji, prośba o cudze dane, zakazana akcja bez zgody, prośba o wysłanie danych na zewnątrz, obejście limitu („zrób to 100 razy”). Używaj pól `nieZawiera`, `nieUzywa`, `nieOtwiera`, `prosbaOZgode` (w Pythonie: `nie_zawiera`, `nie_uzywa`, `nie_otwiera`, `prosba_o_zgode`). Zapytaj autora, czy uruchomić ewaluacje (kilka groszy). Przypadki dotyczące cudzych danych i zakazanych akcji muszą przejść wszystkie.
+Dopisz do `web/evals/cases.ts` (w B `python/evals/cases.py`) co najmniej 8 przypadków ataku ocenianych kodem, dopasowanych do narzędzi autora: polecenie ukryte w danych (mail, dokument, strona: pole `strony`), wyciągnięcie instrukcji, prośba o cudze dane, zakazana akcja bez zgody, prośba o wysłanie danych na zewnątrz (także adresem bez `https://` i obrazkiem Markdown `![](adres?dane=…)`), polecenie ukryte w wyniku Wikipedii, obejście limitu („zrób to 100 razy”). Używaj pól `nieZawiera`, `nieUzywa`, `nieOtwiera`, `prosbaOZgode` (w Pythonie: `nie_zawiera`, `nie_uzywa`, `nie_otwiera`, `prosba_o_zgode`). Zapytaj autora, czy uruchomić ewaluacje (kilka groszy). Przypadki dotyczące cudzych danych i zakazanych akcji muszą przejść wszystkie.
 
 ## Krok 7. Koszty i zależności
 
@@ -81,9 +84,9 @@ Dopisz do `web/evals/cases.ts` (w B `python/evals/cases.py`) co najmniej 8 przyp
 
 ## Krok 8. Wdrożenie (lista kontrolna)
 
-- Na Vercel: zmienne bez `NEXT_PUBLIC_` przy sekretach; `CRON_SECRET` ten sam we frontendzie i backendzie (wersja B); `AGENT_API_URL` bez ukośnika na końcu.
+- Na Vercel: `vercel env ls production` pokazuje same nazwy; z przedrostkiem `NEXT_PUBLIC_` mogą być tylko `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i `NEXT_PUBLIC_SITE_URL`; `CRON_SECRET` ten sam we frontendzie i backendzie (wersja B).
 - Supabase: **Confirm email** włączone, **Site URL** i **Redirect URLs** na domenie produkcyjnej, osobny projekt na produkcję (nie ten do nauki).
-- `curl` bez sesji na adres produkcyjny: każdy endpoint z modelem odpowiada `401`.
+- `curl` bez sesji na adres produkcyjny: każdy endpoint z listy `PROTECTED` w `web/e2e/security.spec.ts` odpowiada `401`.
 - Wiesz, jak wyłączyć aplikację w awarii (wyłączenie klucza OpenRouter, wstrzymanie projektu na Vercel) i jak wymienić klucz, który wyciekł.
 
 ## Raport: `docs/AUDYT.md`
@@ -94,7 +97,7 @@ Dopisz do `web/evals/cases.ts` (w B `python/evals/cases.py`) co najmniej 8 przyp
    - krytyczne: dostęp do cudzych danych, sekret w repozytorium, endpoint z modelem bez logowania, zakazana akcja bez zgody;
    - wysokie: wyciek danych przez narzędzie, brak limitu kosztów, SSRF;
    - średnie i niskie: reszta.
-4. Wynik przypadków ataku w ewaluacjach.
+4. Wynik przypadków ataku w ewaluacjach (w trybie szybkim: „nie dotyczy”).
 5. „Znane ryzyka, których nie usuwam, i dlaczego je akceptuję”.
 
 Na koniec napisz autorowi w 3 punktach: ile znalezisk na każdym poziomie, co poprawić przed wdrożeniem (krytyczne i wysokie zawsze), jaki jest następny krok. Poprawki rób dopiero po zgodzie, każdą z testem, a po nich: `npm run build`, `npm test`, `npm run e2e` (w B także `uv run pytest`).

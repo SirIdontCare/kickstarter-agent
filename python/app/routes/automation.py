@@ -17,7 +17,14 @@ from fastapi import APIRouter, Depends, Request
 
 from .. import briefings
 from ..admin_db import AdminDb
-from ..agent.briefing import Trigger, WebhookEvent, is_model_configured, react_to_event, validate_event
+from ..agent.briefing import (
+    AutomationModelError,
+    Trigger,
+    WebhookEvent,
+    is_model_configured,
+    react_to_event,
+    validate_event,
+)
 from ..auth import Admin
 from ..errors import ApiError
 from ..machine import CronSecret, WebhookSecret
@@ -83,7 +90,9 @@ async def webhook(_secret: WebhookSecret, event: ValidEvent, _model: ModelReady,
             return {"status": "powtorka"}
         draft = await react_to_event(event, datetime.now(timezone.utc))
         saved = await briefings.save_briefing(db, draft, event)
-    except Exception:
+    except Exception as error:
+        if isinstance(error, AutomationModelError):
+            await briefings.log_automation_usage(db, "webhook", error.usage)
         log.exception("Webhook się nie udał")
         raise ApiError(502, "Nie udało się obsłużyć zdarzenia.") from None
     return {"status": "ok", "id": saved.id} if saved.created else {"status": "powtorka"}
