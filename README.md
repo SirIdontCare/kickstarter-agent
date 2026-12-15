@@ -2,7 +2,7 @@
 
 Wszystko, co budujemy na kursie w lekcjach 1-11, zrobione jako **jedna działająca aplikacja**: czat z narzędziami, baza wiedzy, misje, triage poczty, poranny briefing, webhook, zabezpieczenia, panele administratora i landing. Bierzesz ją zamiast składać projekt od zera i przerabiasz na swój pomysł. Dwie wersje o tym samym API: **A** (TypeScript) i **B** (backend w Pythonie z Pydantic AI).
 
-> Kurs autorski Pawła Paruzela „AI Agents”, prowadzony w LABA · © Paweł Paruzel
+> Kurs autorski Pawła Paruzela „AI Agents”, prowadzony w LABA · © Paweł Paruzel · [licencja dla uczestników kursu](LICENSE): budujesz na tym własne aplikacje, także zarabiające; samego szablonu nie udostępniasz dalej ani na nim nie uczysz
 
 **Wynik po pierwszym wieczorze (ok. 40 minut):** aplikacja działa u Ciebie na `localhost`, zakładasz konto, agent sprawdza kurs euro w NBP, zapisuje notatkę dopiero po kliknięciu „Zatwierdź”, a testy przechodzą bez klucza i bez kosztów. Potem skill `pawel-protocol` pomaga zaprojektować Twojego agenta, a `zrob-moja-aplikacje` przerabia aplikację na Twój pomysł.
 
@@ -49,14 +49,14 @@ Obie wersje mają te same endpointy (`/api/*`), tę samą bazę i te same narzę
 
 ### 1. Twoja kopia projektu
 
-Na GitHubie, na stronie tego repozytorium, kliknij **Use this template → Create a new repository**, nazwij je np. `moja-aplikacja` i pobierz swoją kopię:
+Na GitHubie, na stronie tego repozytorium, kliknij **Use this template → Create a new repository**, nazwij je np. `moja-aplikacja`, wybierz **Private** i pobierz swoją kopię:
 
 ```bash
 git clone https://github.com/TWOJA-NAZWA/moja-aplikacja.git
 cd moja-aplikacja
 ```
 
-Od tej chwili to Twój projekt i Twoje repozytorium.
+Od tej chwili to Twój projekt i Twoje repozytorium. Zostaw je prywatne, dopóki aplikacja nie ma własnego tematu i funkcji: publiczna kopia samego szablonu łamie [licencję](LICENSE).
 
 ### 2. Baza w Supabase
 

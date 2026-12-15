@@ -1,0 +1,42 @@
+LICENCJA DLA UCZESTNIKÓW KURSU „AI AGENTS”
+(kurs autorski Pawła Paruzela, prowadzony w LABA)
+
+Copyright (c) 2026 Paweł Paruzel. Wszelkie prawa zastrzeżone, z wyjątkami opisanymi niżej.
+
+1. Kogo dotyczy
+   Licencję dostaje osoba, która uczestniczy albo uczestniczyła w kursie „AI Agents”
+   (dalej: Uczestnik). Repozytorium jest publiczne, ale to nie jest licencja otwarta:
+   osoby, które nie są Uczestnikami, mogą przeglądać kod, nie mogą go jednak używać,
+   kopiować ani zmieniać bez pisemnej zgody autora.
+
+2. Co Uczestnikowi wolno
+   a) używać, kopiować i zmieniać kod z tego repozytorium, żeby budować własne aplikacje,
+      także komercyjne: dla siebie, swojej firmy albo klientów;
+   b) uruchamiać takie aplikacje i udostępniać je ich użytkownikom (np. jako stronę internetową);
+   c) trzymać kod swojej aplikacji w prywatnym repozytorium i pracować nad nim z zespołem
+      albo wykonawcą, który pracuje dla Uczestnika;
+   d) publikować kod swojej aplikacji (np. w publicznym repozytorium albo portfolio), jeśli
+      jest ona istotnie zmieniona: ma własny temat, własne dane i własne funkcje, a nie jest
+      kopią tego repozytorium z kosmetycznymi zmianami.
+
+3. Czego nie wolno bez pisemnej zgody autora
+   a) rozpowszechniać kopii tego repozytorium (np. jako własnego publicznego repozytorium
+      albo paczki do pobrania), poza aplikacjami opisanymi w punkcie 2 d;
+   b) publikować go jako szablonu, startera, gotowego projektu ani materiału szkoleniowego;
+   c) sprzedawać go albo jego kopii jako produktu;
+   d) używać go do prowadzenia własnych kursów, szkoleń i warsztatów.
+
+4. Bez gwarancji
+   Kod jest dostarczany „tak jak jest”, bez żadnych gwarancji. Autor nie odpowiada za szkody
+   wynikające z używania kodu ani aplikacji zbudowanych na jego podstawie. Za aplikację,
+   jej dane, koszty usług (np. modeli AI) i zgodność z prawem odpowiada Uczestnik.
+
+5. Koniec licencji
+   Naruszenie warunków z punktu 3 kończy licencję. Aplikacje zbudowane zgodnie z punktem 2
+   przed naruszeniem nie wymagają usunięcia, chyba że naruszenie ich dotyczy.
+
+6. Biblioteki zewnętrzne
+   Biblioteki instalowane przez npm i uv (np. Next.js, AI SDK, FastAPI, Pydantic AI,
+   Playwright) mają własne licencje. Ta licencja ich nie zmienia.
+
+Pytania i zgody: Paweł Paruzel, https://pawelparuzel.pl

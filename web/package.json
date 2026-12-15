@@ -2,6 +2,7 @@
   "name": "agent-z-kursu-web",
   "version": "2.0.0",
   "private": true,
+  "license": "SEE LICENSE IN ../LICENSE",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
