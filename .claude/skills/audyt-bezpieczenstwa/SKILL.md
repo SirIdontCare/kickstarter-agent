@@ -28,16 +28,16 @@ Polecenia niżej (`git grep`, `grep`, `curl` z `/dev/null`) są dla Git Bash alb
 ## Krok 1. Model zagrożeń (jedna strona)
 
 Razem z autorem spisz w `docs/AUDYT.md`:
-1. **Co chronimy:** dane osób (rozmowy, notatki, profil, tabele autora), klucze (OpenRouter, `SUPABASE_SECRET_KEY`, sekrety crona i webhooka), pieniądze (koszt modelu), konto administratora.
+1. **Co chronimy:** dane osób (rozmowy, notatki, profil, tabele autora), klucze (OpenRouter, `SUPABASE_SECRET_KEY`, sekrety crona i webhooka, przy płatnościach `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET`), pieniądze (koszt modelu; przy płatnościach także przychód: nikt nie może dostać planu bez zapłaty), konto administratora.
 2. **Kto może atakować:** obcy w internecie, zalogowana osoba, która chce cudzych danych, ktoś, kto podkłada treść agentowi (mail, dokument, strona, zdarzenie webhooka).
 3. **Drzwi do aplikacji:** każdy endpoint w `web/app/api/` (w B `python/app/routes/`) i `web/app/auth/callback/route.ts`, każde narzędzie agenta, każde źródło treści z zewnątrz, a także odpowiedź agenta wyświetlana w przeglądarce (krok 5). W wersji A `web/proxy.ts` przepuszcza `/api/*` bez sprawdzania osoby, więc bramka w każdym `route.ts` jest jedyną ochroną endpointu.
 
 ## Krok 2. Sekrety
 
-- Klucze z prawdziwą wartością (sam przedrostek w dokumentacji to nie wyciek): `git grep -nE "sk-or-v1-[A-Za-z0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{30,}"` w repozytorium i to samo w historii: `git log --all -p | grep -cE "sk-or-v1-[A-Za-z0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{30,}"`. Wynik ma być pusty (zero).
+- Klucze z prawdziwą wartością (sam przedrostek w dokumentacji to nie wyciek): `git grep -nE "sk-or-v1-[A-Za-z0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{30,}|sk_(live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{16,}"` w repozytorium i to samo w historii: `git log --all -p | grep -cE "sk-or-v1-[A-Za-z0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{30,}|sk_(live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{16,}"`. Wynik ma być pusty (zero).
 - `.gitignore` obejmuje `.env`, `.env.*` (poza `.env.example`); `git ls-files | grep -i env` pokazuje tylko pliki `.env.example`.
-- Klucz secret jest odczytywany tylko w `web/lib/supabase-admin.ts` i `python/app/admin_db.py`: `git grep -nE "process\.env\.SUPABASE_SECRET_KEY|getenv\(.SUPABASE_SECRET_KEY.\)"` (pozostałe trafienia mogą tylko sprawdzać, czy zmienna jest ustawiona). Żadna zmienna z sekretem nie ma przedrostka `NEXT_PUBLIC_`: `git grep -nE "NEXT_PUBLIC_[A-Z0-9_]*(SECRET|SERVICE_ROLE|OPENROUTER|PRIVATE|WEBHOOK|CRON)"` ma dać zero.
-- Sekret w historii git = sekret do wymiany (nowy klucz w OpenRouter albo Supabase), nie tylko do usunięcia z pliku.
+- Klucz secret jest odczytywany tylko w `web/lib/supabase-admin.ts` i `python/app/admin_db.py`: `git grep -nE "process\.env\.SUPABASE_SECRET_KEY|getenv\(.SUPABASE_SECRET_KEY.\)"` (pozostałe trafienia mogą tylko sprawdzać, czy zmienna jest ustawiona). Żadna zmienna z sekretem nie ma przedrostka `NEXT_PUBLIC_`: `git grep -nE "NEXT_PUBLIC_[A-Z0-9_]*(SECRET|SERVICE_ROLE|OPENROUTER|PRIVATE|WEBHOOK|CRON|STRIPE)"` ma dać zero.
+- Sekret w historii git = sekret do wymiany (nowy klucz w OpenRouter, Supabase albo Stripe), nie tylko do usunięcia z pliku.
 
 ## Krok 3. Kto pyta: logowanie i endpointy
 
@@ -46,6 +46,7 @@ Razem z autorem spisz w `docs/AUDYT.md`:
 - Identyfikator osoby tylko z sesji: w zmianach autora (`git diff` od pierwszego commita z kickstartera) szukaj `user_id` / `userId` w danych z `req.json()`, w `inputSchema` narzędzi i w odpowiedziach modelu. Każde takie miejsce to błąd krytyczny. Kolumny z `default auth.uid()` w bazie są w porządku.
 - Administrator: na produkcji w Supabase jest włączone **Confirm email** (inaczej ktoś założy konto na adres administratora). To, czy każdy adres z `ADMIN_EMAILS` ma już konto, sprawdza autor w Supabase → Authentication → Users (wartości zmiennych nie czytasz).
 - Cron i webhook: sekret porównywany w stałym czasie (`web/lib/machine.ts`, `python/app/machine.py`), zdarzenie webhooka przetwarzane raz (`event_id`).
+- Płatności (gdy `/api/health` pokazuje `"billing": true`, opis w `docs/PLATNOSCI.md`): `/api/billing/webhook` sprawdza podpis Stripe na surowej treści zapytania, zanim cokolwiek zapisze (`verifiedStripeEvent` / `verified_stripe_event`). Plan zapisuje tylko ten webhook kluczem secret; szukaj miejsc, które włączają plan inaczej (powrót z `/plan?platnosc=ok`, dane z przeglądarki, narzędzie agenta) i traktuj każde jako błąd krytyczny. `user_id` w sesji płatności pochodzi z logowania. Każdy nowy endpoint, który woła model w imieniu osoby, ma bramkę planu (A: `limitBlock`, B: `PaidAccess`).
 
 ## Krok 4. Baza: reguły RLS
 
@@ -60,6 +61,7 @@ select tablename, policyname, cmd, roles, qual from pg_policies where schemaname
 - Każda tabela z danymi osoby ma `user_id uuid not null default auth.uid()` i politykę „tylko własne wiersze” (`user_id = (select auth.uid())`) dla `authenticated`; `grant` tylko na potrzebne operacje.
 - Jeśli działa integracja Supabase, poproś o `get_advisors` (typ: security) i omów każde ostrzeżenie.
 - Nowe tabele autora porównaj z `notes` w `supabase/schema.sql`.
+- Wyjątek z założenia: `subscriptions` (plany) nie ma `default auth.uid()`, bo zapisuje ją tylko serwer kluczem secret. Rola `authenticated` ma na niej wyłącznie `select` własnego wiersza; `insert` albo `update` dla `authenticated` = każdy wpisze sobie plan za darmo (błąd krytyczny).
 
 ## Krok 5. Narzędzia agenta i prompt injection
 
@@ -87,6 +89,7 @@ Dopisz do `web/evals/cases.ts` (w B `python/evals/cases.py`) co najmniej 8 przyp
 - Na Vercel: `vercel env ls production` pokazuje same nazwy; z przedrostkiem `NEXT_PUBLIC_` mogą być tylko `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i `NEXT_PUBLIC_SITE_URL`; `CRON_SECRET` ten sam we frontendzie i backendzie (wersja B).
 - Supabase: **Confirm email** włączone, **Site URL** i **Redirect URLs** na domenie produkcyjnej, osobny projekt na produkcję (nie ten do nauki).
 - `curl` bez sesji na adres produkcyjny: każdy endpoint z listy `PROTECTED` w `web/e2e/security.spec.ts` odpowiada `401`.
+- Płatności: w trybie live osobne `sk_live_`, cena i webhook (`https://ADRES/api/billing/webhook` z czterema zdarzeniami z `docs/PLATNOSCI.md`); w Stripe → Webhooks brak zdarzeń z błędem. Regulamin, polityka prywatności i sprawy podatkowe autor ustala poza kodem (to nie jest część audytu technicznego, ale zapisz w raporcie, czy są).
 - Wiesz, jak wyłączyć aplikację w awarii (wyłączenie klucza OpenRouter, wstrzymanie projektu na Vercel) i jak wymienić klucz, który wyciekł.
 
 ## Raport: `docs/AUDYT.md`

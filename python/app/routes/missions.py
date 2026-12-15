@@ -20,6 +20,7 @@ from fastapi import APIRouter, Request
 from ..agent.missions import MISSIONS, MissionInputError, default_mission_context, find_mission, validate_mission_input
 from ..agent.triage import MAX_EMAIL_CHARS, MAX_EMAILS, split_emails, triage_emails
 from ..auth import User, UserDb
+from ..billing import PaidAccess
 from ..errors import ApiError
 from ..knowledge import SupabaseKnowledge
 from ..limits import enforce_limits, estimate_tokens, record_usage
@@ -65,7 +66,7 @@ async def missions(_user: User) -> dict[str, Any]:
 
 
 @router.post("/api/missions/run")
-async def run_mission(request: Request, db: UserDb) -> dict[str, Any]:
+async def run_mission(request: Request, db: UserDb, _paid: PaidAccess) -> dict[str, Any]:
     # 1. Kto pyta, sprawdziła już zależność UserDb (401 bez ważnego tokenu).
     if not is_model_configured():
         raise ApiError(500, "Brak OPENROUTER_API_KEY w konfiguracji backendu.")
@@ -105,7 +106,7 @@ async def run_mission(request: Request, db: UserDb) -> dict[str, Any]:
 
 
 @router.post("/api/triage")
-async def triage(request: Request, db: UserDb) -> dict[str, Any]:
+async def triage(request: Request, db: UserDb, _paid: PaidAccess) -> dict[str, Any]:
     if not is_model_configured():
         raise ApiError(500, "Brak OPENROUTER_API_KEY w konfiguracji backendu.")
 

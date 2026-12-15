@@ -1,5 +1,6 @@
 import "server-only";
 import { isAdminEmail } from "./admin";
+import { checkAccess } from "./billing";
 import { forbidden, jsonError, unauthorized } from "./http";
 import { checkLimits } from "./limits";
 import { logSecurityEvent } from "./security-log";
@@ -27,10 +28,13 @@ export async function requireAdmin(): Promise<Gate> {
 }
 
 /**
- * Limity kosztów przed wywołaniem modelu (lekcja 10). Zwraca odpowiedź 429/503, gdy nie wolno,
- * albo null, gdy można. Przekroczenie limitu trafia do dziennika bezpieczeństwa.
+ * Bramka przed wywołaniem modelu. Zwraca odpowiedź 402/429/503, gdy nie wolno, albo null, gdy można.
+ * 1. Plan (moduł płatności, lib/billing.ts): tylko gdy płatności są włączone; administrator ma dostęp zawsze.
+ * 2. Limity kosztów (lekcja 10). Przekroczenie limitu trafia do dziennika bezpieczeństwa.
  */
 export async function limitBlock(auth: Auth): Promise<Response | null> {
+  const access = await checkAccess(auth.db, auth.userId, isAdminEmail(auth.email));
+  if (!access.ok) return jsonError(access.status, access.message);
   try {
     const verdict = await checkLimits(auth.db);
     if (verdict.ok) return null;

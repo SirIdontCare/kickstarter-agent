@@ -67,6 +67,7 @@ from ..agent.stores import Profile
 from ..agent.summary import Podsumowanie, summarize, transcript_of
 from ..agent.tools import TOOL_MODEL_OUTPUT, AgentDeps, browser_output
 from ..auth import UserDb
+from ..billing import PaidAccess
 from ..chats import delete_chat, get_chat, is_chat_id, list_chats, save_chat
 from ..errors import ApiError
 from ..knowledge import SupabaseKnowledge
@@ -517,8 +518,9 @@ async def load_profile(deps: AgentDeps) -> Profile | None:
 
 
 @router.post("/api/chat")
-async def chat(request: Request, db: UserDb) -> Response:
-    # 1. Kto pyta, sprawdziła już zależność UserDb (401 bez ważnego tokenu).
+async def chat(request: Request, db: UserDb, _paid: PaidAccess) -> Response:
+    # 1. Kto pyta, sprawdziła już zależność UserDb (401 bez ważnego tokenu), a PaidAccess:
+    #    czy ma aktywny plan (402; tylko gdy włączono moduł płatności, app/billing.py).
     if not is_model_configured():
         raise ApiError(500, "Brak OPENROUTER_API_KEY w konfiguracji backendu.")
 
@@ -653,7 +655,7 @@ async def chat_delete(chat_id: str, db: UserDb) -> Response:
 
 
 @router.post("/api/summary")
-async def summary(request: Request, db: UserDb) -> Podsumowanie:
+async def summary(request: Request, db: UserDb, _paid: PaidAccess) -> Podsumowanie:
     # Kto pyta, sprawdziła już zależność UserDb (401), więc treść zapytania czytamy dopiero teraz.
     if not is_model_configured():
         raise ApiError(500, "Brak OPENROUTER_API_KEY w konfiguracji backendu.")

@@ -72,6 +72,10 @@ Limit godzinowy i dzienny są sprawdzane **przed** odpowiedzią. Osoba, która m
 
 Twardy sufit kosztów ustawiasz u dostawcy: w OpenRouter nadaj kluczowi limit kredytów (na kursie robi to LABA dla kluczy kursowych). Rejestracja w aplikacji jest otwarta, więc limity „na osobę” mnożą się przez liczbę kont: przy publicznym produkcie dodaj zaproszenia albo potwierdzanie e-maila.
 
+## Płatności (moduł opcjonalny)
+
+Gdy ustawisz `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` i `STRIPE_WEBHOOK_SECRET`, przed każdym wywołaniem modelu w imieniu osoby (czat, podsumowanie, misje, triage) serwer sprawdza też plan: bez aktywnej subskrypcji odpowiada `402`. Plan włącza wyłącznie zdarzenie ze Stripe z poprawnym podpisem (`POST /api/billing/webhook`), zapisane kluczem secret w tabeli `subscriptions`. Przeglądarka nie ma jak wpisać sobie planu: wraca tylko na stronę `/plan`, która pokazuje stan z bazy. Administrator ma dostęp zawsze. Bez tych zmiennych moduł nic nie robi. Instrukcja: [PLATNOSCI.md](PLATNOSCI.md).
+
 ## Zatwierdzanie narzędzi
 
 ```text
@@ -122,12 +126,13 @@ Niezależnie od tego narzędzie nie otworzy adresów wewnętrznych (localhost, s
 | `kb_match` | wyszukiwanie fragmentów najbliższych pytaniu | zalogowani |
 | `agent_briefings` | briefingi i reakcje na zdarzenia webhooka | tylko serwer kluczem secret (strona Raporty dla administratora) |
 | `security_log` | odrzucone prośby, przekroczone limity, zablokowane odpowiedzi | osoba: tylko dopisanie wpisu o sobie; odczyt tylko administrator przez serwer |
+| `subscriptions` | plan osoby (moduł płatności): stan subskrypcji w Stripe, koniec okresu | osoba: tylko odczyt swojego wiersza; zapis tylko serwer kluczem secret po zdarzeniu podpisanym przez Stripe |
 | `usage_status` | liczniki do limitów | zalogowani, tylko o sobie |
 | `admin_security_events`, `admin_usage_by_user`, `admin_daily_stats` | zestawienia do paneli Bezpieczeństwo i Dashboard | tylko klucz secret |
 
 Kolumnę `user_id` wypełnia sama baza (`auth.uid()`). Aplikacja nigdy nie wysyła jej z przeglądarki ani nie bierze od modelu.
 
-**Klucz secret** omija RLS, dlatego jest w jednym module na wersję (`web/lib/supabase-admin.ts`, `python/app/admin_db.py`) i służy tylko do: zapisów crona i webhooka, zapisu dokumentów bazy wiedzy (po sprawdzeniu administratora), zestawień w panelach administratora. Dane osób (rozmowy, notatki, profil) obie wersje czytają i zapisują kluczem **publishable** z tokenem zalogowanej osoby.
+**Klucz secret** omija RLS, dlatego jest w jednym module na wersję (`web/lib/supabase-admin.ts`, `python/app/admin_db.py`) i służy tylko do: zapisów crona i webhooka (także webhooka Stripe), zapisu dokumentów bazy wiedzy (po sprawdzeniu administratora), zestawień w panelach administratora. Dane osób (rozmowy, notatki, profil) obie wersje czytają i zapisują kluczem **publishable** z tokenem zalogowanej osoby.
 
 ## Testy i ewaluacje
 

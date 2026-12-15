@@ -1460,6 +1460,39 @@ td {
   margin: 0;
 }
 
+/* Plan (moduł płatności) */
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.plan-card h2 {
+  margin: 0;
+}
+
+.plan-card p {
+  margin: 0;
+}
+
+.plan-card button {
+  align-self: flex-start;
+}
+
+.plan-price {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.plan-perks {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .briefing {
   margin-bottom: 8px;
 }

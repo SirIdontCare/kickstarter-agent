@@ -47,6 +47,7 @@ To jest **kompletny agent z kursu**: działająca aplikacja z agentem AI (czat z
 | Klucz secret (jedyne miejsce) | `web/lib/supabase-admin.ts` | `python/app/admin_db.py` |
 | Limity kosztów i zapis zużycia | `web/lib/limits.ts` | `python/app/limits.py` |
 | Dziennik bezpieczeństwa | `web/lib/security-log.ts` | `python/app/security_log.py` |
+| Płatności: plan, bramka 402, webhook Stripe (moduł opcjonalny, `docs/PLATNOSCI.md`) | `web/lib/billing.ts`, `web/lib/stripe.ts`, `web/app/api/billing/*` | `python/app/billing.py`, `python/app/routes/billing.py` |
 | Strony i komponenty | `web/app/*`, `web/app/components/*` | te same |
 | Baza: tabele i reguły | `supabase/schema.sql` | `supabase/schema.sql` |
 
@@ -55,9 +56,9 @@ Nazwy narzędzi muszą być takie same w obu wersjach i w `web/agent/ui.ts`: cza
 ## Bezpieczeństwo (nie łam tych zasad)
 
 - Kto jest zalogowany, ustala wyłącznie serwer: `getAuth()` (wersja A) albo `current_user` (wersja B). Nigdy nie bierz identyfikatora użytkownika z treści zapytania, adresu ani odpowiedzi modelu.
-- Każdy endpoint poza `/api/health` zaczyna się od sprawdzenia, kto pyta, i odpowiada `401` (albo `403` dla nie-administratora), zanim dotknie bazy albo modelu. Endpointy maszyn (`/api/cron/*`, `/api/webhook`) sprawdzają sekret porównaniem w stałym czasie.
+- Każdy endpoint poza `/api/health` zaczyna się od sprawdzenia, kto pyta, i odpowiada `401` (albo `403` dla nie-administratora), zanim dotknie bazy albo modelu. Endpointy maszyn (`/api/cron/*`, `/api/webhook`) sprawdzają sekret porównaniem w stałym czasie, a `/api/billing/webhook` podpis Stripe.
 - Dane osób (rozmowy, notatki, profil i każda nowa tabela autora) czytasz i zapisujesz **jako zalogowana osoba** (klucz publishable + jej token, RLS).
-- **Klucz secret** omija RLS. Używasz go tylko przez `supabase-admin.ts` / `admin_db.py` i tylko do: zapisów crona i webhooka, zapisu dokumentów bazy wiedzy po sprawdzeniu administratora, zestawień w panelach administratora. Nigdy w kodzie przeglądarki, nigdy z przedrostkiem `NEXT_PUBLIC_`, nigdy do danych, które może zapisać sama osoba.
+- **Klucz secret** omija RLS. Używasz go tylko przez `supabase-admin.ts` / `admin_db.py` i tylko do: zapisów crona i webhooka (także webhooka Stripe), zapisu dokumentów bazy wiedzy po sprawdzeniu administratora, zestawień w panelach administratora. Nigdy w kodzie przeglądarki, nigdy z przedrostkiem `NEXT_PUBLIC_`, nigdy do danych, które może zapisać sama osoba.
 - Każda nowa tabela z danymi użytkownika dostaje: kolumnę `user_id uuid not null default auth.uid()`, `enable row level security`, politykę „tylko własne wiersze” dla `authenticated` i `grant` tylko na potrzebne operacje. Gotowy SQL dopisz do `supabase/schema.sql` (bezpieczny do ponownego uruchomienia) i podaj autorowi do wklejenia w Supabase → SQL Editor.
 - Każde narzędzie, które coś zmienia, wysyła, usuwa albo kosztuje poza limitami aplikacji, wymaga zatwierdzenia (wersja A: `TOOL_APPROVAL`, wersja B: `requires_approval=True`).
 - Zatwierdzanie to bezpiecznik przed pomyłką modelu, a nie uprawnienie: historię rozmowy przysyła przeglądarka. Narzędzie ze skutkami na zewnątrz (e-mail, płatność, cudze dane) samo sprawdza reguły w `execute`; zanim je dodasz, przeczytaj sekcję „Czego zatwierdzanie nie robi” w `docs/ARCHITEKTURA.md`.
@@ -65,6 +66,7 @@ Nazwy narzędzi muszą być takie same w obu wersjach i w `web/agent/ui.ts`: cza
 - Interfejs nie ładuje obrazków z odpowiedzi modelu (`web/app/components/Markdown.tsx`, nagłówek CSP w `web/next.config.ts`): obrazek z obcego adresu wysłałby dane z rozmowy bez kliknięcia. Nie wyłączaj tego.
 - Strony z internetu czyta tylko model w kwarantannie (`quarantine.ts` / `quarantine.py`): agent z narzędziami dostaje wyłącznie wyciąg. Nie przekazuj agentowi surowej treści strony i nie dawaj modelowi w kwarantannie narzędzi ani danych osoby.
 - Nie wyłączaj limitów z `limits`, budżetu tokenów na odpowiedź (`MAX_TOKENS_PER_REPLY`), filtra wejścia (`INJECTION_PHRASES`), filtra wyjścia ani sprawdzania zapytań (`parseChatRequest` / `check_chat_request`, w tym limitu rozmiaru całej rozmowy). Każde nowe wywołanie modelu w imieniu osoby przechodzi przez limity i zapisuje zużycie w `usage_log` z właściwym `kind`, także gdy się nie uda: nie przenoś zapisu tam, gdzie wykona się tylko po sukcesie.
+- Płatności (gdy włączone): plan włącza wyłącznie zdarzenie ze Stripe z poprawnym podpisem (`STRIPE_WEBHOOK_SECRET`), zapisane kluczem secret w `subscriptions`. Nigdy nie włączaj planu po powrocie przeglądarki, z treści zapytania ani na prośbę modelu; identyfikator osoby do płatności bierzesz z sesji logowania. `STRIPE_SECRET_KEY` i `STRIPE_WEBHOOK_SECRET` tylko na serwerze. Nowe wywołanie modelu w imieniu osoby przechodzi przez bramkę planu (`limitBlock` / `PaidAccess`).
 - Szczegóły błędów (treść wyjątku, odpowiedź modelu albo bazy) trafiają do logów serwera, a użytkownik dostaje krótki komunikat po polsku.
 - Format błędu w obu wersjach: `{"error": "komunikat po polsku"}`.
 

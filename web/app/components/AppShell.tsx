@@ -10,6 +10,7 @@ import ThemeToggle from "./ThemeToggle";
 // Wspólna rama stron aplikacji: nawigacja, zalogowana osoba, motyw, wylogowanie.
 // Linki administratora widzi tylko administrator (ADMIN_EMAILS, sprawdzane na serwerze);
 // same strony i ich dane i tak sprawdzają uprawnienia osobno.
+// Zakładka „Plan” jest tylko wtedy, gdy włączono moduł płatności (lib/billing.ts).
 
 const LINKS = [
   { href: "/chat", label: "Czat" },
@@ -19,17 +20,22 @@ const LINKS = [
   { href: "/profil", label: "Profil" },
 ];
 
+const PLAN_LINK = { href: "/plan", label: "Plan" };
+
 const ADMIN_LINKS = [
   { href: "/raporty", label: "Raporty" },
   { href: "/admin/security", label: "Bezpieczeństwo" },
   { href: "/admin/dashboard", label: "Dashboard" },
 ];
 
-export default function AppShell({ email, isAdmin, children }: { email: string; isAdmin: boolean; children: React.ReactNode }) {
+type Props = { email: string; isAdmin: boolean; billing?: boolean; children: React.ReactNode };
+
+export default function AppShell({ email, isAdmin, billing = false, children }: Props) {
   const pathname = usePathname();
   // Na telefonie menu jest zwinięte pod jednym przyciskiem (na komputerze widać je zawsze).
   const [menuOpen, setMenuOpen] = useState(false);
-  const current = [...LINKS, ...ADMIN_LINKS].find(({ href }) => pathname.startsWith(href))?.label ?? "Menu";
+  const links = billing ? [...LINKS, PLAN_LINK] : LINKS;
+  const current = [...links, ...ADMIN_LINKS].find(({ href }) => pathname.startsWith(href))?.label ?? "Menu";
 
   async function logout() {
     await supabaseBrowser()
@@ -69,7 +75,7 @@ export default function AppShell({ email, isAdmin, children }: { email: string; 
         </button>
         <div className="menu" id="app-menu">
           <nav className="nav" aria-label="Nawigacja">
-            {LINKS.map(link)}
+            {links.map(link)}
             {isAdmin && <span className="nav-sep" aria-hidden />}
             {isAdmin && ADMIN_LINKS.map(link)}
           </nav>

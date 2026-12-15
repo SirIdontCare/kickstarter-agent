@@ -17,8 +17,9 @@ from fastapi import FastAPI
 from .admin import admin_emails
 from .agent.config import MODEL_ID
 from .auth import is_supabase_configured
+from .billing import is_billing_configured
 from .errors import install_error_handlers
-from .routes import account, admin, automation, chat, knowledge, missions
+from .routes import account, admin, automation, billing, chat, knowledge, missions
 
 # Komunikaty aplikacji (logger "agent", np. podsumowanie crona i szczegóły błędów) w logach serwera.
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -26,7 +27,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 app = FastAPI(title="Agent z kursu: backend w Pythonie")
 install_error_handlers(app)
 
-for area in (chat, account, knowledge, missions, automation, admin):
+for area in (chat, account, knowledge, missions, automation, admin, billing):
     app.include_router(area.router)
 
 
@@ -43,4 +44,7 @@ async def health() -> dict[str, Any]:
         "adminEmails": bool(admin_emails()),
         "cronSecret": bool(os.getenv("CRON_SECRET")),
         "webhookSecret": bool(os.getenv("WEBHOOK_SECRET")),
+        # Moduł płatności: są STRIPE_SECRET_KEY, STRIPE_PRICE_ID i STRIPE_WEBHOOK_SECRET.
+        # Frontend w wersji B czyta to pole, żeby pokazać w menu zakładkę „Plan”.
+        "billing": is_billing_configured(),
     }

@@ -4,12 +4,13 @@ Interfejs Next.js rozmawia z serwerem wyłącznie przez te endpointy. Wersja web
 
 Zasady wspólne:
 
-- Błąd zawsze: `{"error": "komunikat po polsku"}` z kodem 400, 401, 403, 404, 409, 429, 500, 502 albo 503. Żadnych szczegółów technicznych w komunikacie.
+- Błąd zawsze: `{"error": "komunikat po polsku"}` z kodem 400, 401, 402, 403, 404, 409, 413, 429, 500, 502 albo 503. Żadnych szczegółów technicznych w komunikacie.
 - „Zalogowany” = sesja Supabase (web: ciasteczka; Python: `Authorization: Bearer <token>` dodawany przez `web/proxy.ts`). Brak sesji: `401` przed dotknięciem bazy i modelu.
 - „Admin” = zalogowany, a jego e-mail jest na liście `ADMIN_EMAILS` (po przecinku, bez względu na wielkość liter). Inaczej: `403 {"error": "Brak dostępu."}`.
 - „Maszyna” = nagłówek `Authorization: Bearer <SEKRET>`; brak zmiennej z sekretem albo zły nagłówek: `401`.
 - Daty: ISO 8601 w UTC (`2026-11-30T15:00:00.000Z`); interfejs pokazuje czas polski.
 - Każde wywołanie modelu w imieniu zalogowanej osoby (czat, generowanie obrazu, podsumowanie, misja, triage, dodanie dokumentu) przechodzi przez limity (godzinowy, dzienny) i zapisuje zużycie w `usage_log`, także gdy się nie uda. Cron i webhook nie mają osoby: zapisują zużycie z pustym `user_id` (widać je na dashboardzie), także gdy briefing okazał się dublem.
+- Moduł płatności (opcjonalny, `docs/PLATNOSCI.md`): gdy ustawione są `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` i `STRIPE_WEBHOOK_SECRET`, czat, podsumowanie, misje i triage bez aktywnego planu odpowiadają `402 {"error": "Ta funkcja wymaga aktywnego planu. Wykup go w zakładce „Plan” w menu."}`. Administrator ma dostęp zawsze. Wersja web sprawdza plan razem z limitami (po sprawdzeniu zapytania), Python w zależności endpointu (przed nim), więc przy błędnym zapytaniu bez planu kody mogą się różnić (400 albo 402).
 
 ## Publiczne
 
@@ -17,9 +18,9 @@ Zasady wspólne:
 ```json
 { "ok": true, "backend": "web", "model": "openai/gpt-6-luna",
   "openrouterKey": true, "supabase": true, "supabaseSecret": true, "adminEmails": true,
-  "cronSecret": true, "webhookSecret": true }
+  "cronSecret": true, "webhookSecret": true, "billing": false }
 ```
-`backend`: `"web"` albo `"python"`. Pozostałe pola: tylko tak/nie (czy zmienna jest ustawiona), nigdy wartości.
+`backend`: `"web"` albo `"python"`. Pozostałe pola: tylko tak/nie (czy zmienna jest ustawiona), nigdy wartości. `billing`: czy włączony jest moduł płatności (są wszystkie trzy zmienne `STRIPE_*`); w wersji B frontend czyta to pole, żeby pokazać w menu zakładkę „Plan”.
 
 ## Zalogowany użytkownik
 
@@ -113,6 +114,17 @@ Kolejność: od priorytetu wysokiego do niskiego, przy równym priorytecie jak w
 ### `POST /api/knowledge` (admin) · `DELETE /api/knowledge/{id}` (admin)
 Wejście `{ "title" (≤ 200), "content" (≤ 20 000) }` → `{ "id", "title", "chunkCount" }` · `204`.
 
+### `GET /api/billing` (moduł płatności)
+Moduł wyłączony: `{ "enabled": false }`. Włączony:
+```json
+{ "enabled": true, "admin": false, "active": true, "status": "active",
+  "currentPeriodEnd": "2027-01-15T10:00:00.000Z", "cancelAtPeriodEnd": false, "price": "49,00 zł / miesiąc" }
+```
+`active`: plan daje dostęp (`status` to `active`, `trialing` albo `past_due`). `status`: stan subskrypcji w Stripe albo `null` (nigdy nie płacił). `price`: cena pobrana ze Stripe albo `null`, gdy się nie udało.
+
+### `POST /api/billing/checkout` · `POST /api/billing/portal` (moduł płatności)
+Bez wejścia (osoba z sesji, nigdy z treści). Wyjście `{ "url": "https://checkout.stripe.com/..." }` albo `{ "url": "https://billing.stripe.com/..." }`: przeglądarka przechodzi pod ten adres. Moduł wyłączony: `404`. Brak adresu aplikacji (`NEXT_PUBLIC_SITE_URL`, w Pythonie `SITE_URL`): `500`. Checkout przy aktywnym planie: `409`. Portal bez planu: `400`. Błąd Stripe: `502`.
+
 ## Administrator
 
 ### `GET /api/briefings`
@@ -148,3 +160,7 @@ Wyzwalacz `cron`, gdy jest nagłówek `x-vercel-cron-schedule`, inaczej `reczny`
 ### `POST /api/webhook` (sekret `WEBHOOK_SECRET`)
 Wejście `{ "event_id": string, "type": string, "data": object }`, inaczej `400`. Treść zdarzenia to dane, nie polecenia.
 `{ "status": "ok", "id": 12 }` albo `{ "status": "powtorka" }` (to samo `event_id` drugi raz: bez modelu i bez nowego wpisu).
+
+### `POST /api/billing/webhook` (podpis `Stripe-Signature`, sekret `STRIPE_WEBHOOK_SECRET`)
+Zdarzenia ze Stripe: `checkout.session.completed`, `customer.subscription.created`, `.updated`, `.deleted`. Bez nagłówka albo ze złym podpisem: `401`. Moduł wyłączony: `404`. Brak klucza secret Supabase: `500`. Stan subskrypcji serwer pobiera ze Stripe od nowa i zapisuje w tabeli `subscriptions` kluczem secret.
+`{ "received": true, "result": "zapisano" | "pominieto" }`; inne typy zdarzeń: `{ "received": true }`. Błąd zapisu: `500` (Stripe ponowi zdarzenie).

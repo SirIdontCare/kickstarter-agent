@@ -84,6 +84,15 @@ export const SUGGESTIONS = [
 ];
 
 /**
+ * Plan płatny na stronie /plan (moduł płatności, docs/PLATNOSCI.md). Działa tylko, gdy ustawisz
+ * zmienne STRIPE_*. Cenę i okres ustawiasz w Stripe (STRIPE_PRICE_ID), tu tylko opis.
+ */
+export const PLAN = {
+  name: "Plan Pro",
+  perks: ["Rozmowy z agentem w limitach aplikacji", "Misje, triage i podsumowania rozmów", "Rezygnacja w każdej chwili"],
+};
+
+/**
  * Model do rozmowy (OpenRouter). Musi obsługiwać wywoływanie narzędzi (tool calling),
  * a do zdjęć w czacie także obrazy na wejściu.
  */

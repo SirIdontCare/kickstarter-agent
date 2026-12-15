@@ -21,7 +21,7 @@ Wszystko, co budujemy na kursie w lekcjach 1-11, zrobione jako **jedna działaj�
 | 10 | filtr podejrzanych próśb, filtr odpowiedzi bez „mignięcia”, limity godzinowy i dzienny, dziennik zdarzeń | strona **Bezpieczeństwo** |
 | 11 | landing z przykładem, dashboard z wykresami (7 i 30 dni, koszt szacunkowy), ikona, podgląd linku, motyw jasny i ciemny | strona **Dashboard** |
 
-Do tego: narzędzie `czytaj_strone` (agent czyta stronę pod podanym adresem; ukryte polecenia na stronie zatrzymuje kwarantanna, strony z JavaScriptem otwiera Playwright), testy na udawanym modelu (bez kosztów), testy E2E w prawdziwej przeglądarce (Playwright), ewaluacje na prawdziwym modelu z progiem 80%, automat integracji dla Claude Code, Codex i Antigravity oraz cztery skille: do projektowania, budowy, audytu bezpieczeństwa i nauki.
+Do tego: narzędzie `czytaj_strone` (agent czyta stronę pod podanym adresem; ukryte polecenia na stronie zatrzymuje kwarantanna, strony z JavaScriptem otwiera Playwright), testy na udawanym modelu (bez kosztów), testy E2E w prawdziwej przeglądarce (Playwright), ewaluacje na prawdziwym modelu z progiem 80%, opcjonalny moduł płatności (abonament przez Stripe, [docs/PLATNOSCI.md](docs/PLATNOSCI.md)), automat integracji dla Claude Code, Codex i Antigravity oraz cztery skille: do projektowania, budowy, audytu bezpieczeństwa i nauki.
 
 Notatki, kursy walut i briefing to przykłady. W swojej aplikacji zamieniasz je na zamówienia, rezerwacje, zgłoszenia albo cokolwiek, czego potrzebujesz. Skill `zrob-moja-aplikacje` robi to za Ciebie.
 
@@ -274,6 +274,8 @@ Dwa projekty z tego samego repozytorium:
 
 Backend jest dostępny publicznie, ale bez ważnego tokenu zalogowanej osoby (albo sekretu crona i webhooka) odpowiada `401`, a dane chronią reguły RLS w bazie.
 
+**Płatności (opcjonalnie):** jeśli chcesz brać pieniądze za aplikację, włącz moduł płatności według [docs/PLATNOSCI.md](docs/PLATNOSCI.md). Na Vercel dochodzi webhook Stripe i trzy zmienne `STRIPE_*`.
+
 **Przed pokazaniem aplikacji innym:** ustaw kluczowi OpenRouter limit kredytów. Limity w aplikacji pilnują pojedynczych osób, a limit na kluczu jest twardym sufitem kosztów całej aplikacji. Dlaczego tak: [docs/ARCHITEKTURA.md](docs/ARCHITEKTURA.md#limity-bramka-a-nie-twardy-sufit).
 
 ## Gdy coś nie działa
@@ -291,6 +293,7 @@ Backend jest dostępny publicznie, ale bez ważnego tokenu zalogowanej osoby (al
 | `npm run briefing:test`: `401` | `CRON_SECRET` w `web/.env.local` jest pusty albo aplikacja nie została uruchomiona ponownie. |
 | Wersja B: `/api/health` pokazuje `"backend": "web"` | Brakuje `AGENT_API_URL` w `web/.env.local` albo frontend nie został uruchomiony ponownie. |
 | Wersja B: błąd 500 „Brak SUPABASE_URL…” | Uzupełnij `python/.env` i uruchom backend ponownie. |
+| „Ta funkcja wymaga aktywnego planu…” albo plan nie włącza się po płatności | Włączony jest moduł płatności. Instrukcja i tabela problemów: [docs/PLATNOSCI.md](docs/PLATNOSCI.md). |
 | `npm run e2e`: „Executable doesn't exist” | Pobierz przeglądarkę: `npx playwright install chromium`. Bez pobierania możesz użyć Chrome z komputera: `E2E_CHANNEL=chrome` (PowerShell: `$env:E2E_CHANNEL="chrome"; npm run e2e`). |
 | Czytanie strony: „nie ma tekstu (… JavaScript)” | Strona pokazuje treść skryptami. Pobierz przeglądarkę (`npx playwright install chromium`, w wersji B `uv sync --extra przegladarka` i `uv run playwright install chromium`) i uruchom aplikację ponownie. Na Vercel przeglądarki nie ma. |
 | Czytanie strony: „nie pozwala automatom na odczyt (błąd 403)” | Ta strona blokuje programy. To decyzja strony, nie błąd aplikacji: poszukaj tej informacji gdzie indziej. |
@@ -315,6 +318,6 @@ python/                      FastAPI + Pydantic AI (wersja B)
   app/routes/                te same endpointy /api/* co web/app/api
   tests/  evals/
 setup/integracje.mjs         automat integracji dla Claude Code, Codex i Antigravity
-docs/                        architektura, kontrakt API, integracje
+docs/                        architektura, kontrakt API, integracje, płatności
 .agents/skills/, .claude/skills/   skille pawel-protocol, zrob-moja-aplikacje, audyt-bezpieczenstwa, mentor-aplikacji
 ```

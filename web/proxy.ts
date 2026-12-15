@@ -20,8 +20,8 @@ const AGENT_API_URL = process.env.AGENT_API_URL?.trim().replace(/\/+$/, "") || "
 /** Strony dostępne bez logowania. */
 const PUBLIC_PAGES = ["/", "/login", "/opengraph-image", "/icon", "/apple-icon", "/manifest.webmanifest"];
 
-/** Endpointy automatów: chroni je sekret w nagłówku, nie sesja. */
-const MACHINE_APIS = ["/api/cron/", "/api/webhook"];
+/** Endpointy automatów: chroni je sekret albo podpis w nagłówku, nie sesja. */
+const MACHINE_APIS = ["/api/cron/", "/api/webhook", "/api/billing/webhook"];
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

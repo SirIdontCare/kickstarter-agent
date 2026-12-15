@@ -1,6 +1,7 @@
 import { MODEL_ID } from "@/agent/config";
 import { isModelConfigured } from "@/agent/model";
 import { adminEmails } from "@/lib/admin";
+import { isBillingConfigured } from "@/lib/billing";
 import { isAuthConfigured } from "@/lib/supabase-server";
 
 // GET /api/health: szybka diagnoza bez logowania. Pokazuje, który "mózg" odpowiada
@@ -17,5 +18,6 @@ export function GET() {
     adminEmails: adminEmails().length > 0,
     cronSecret: Boolean(process.env.CRON_SECRET),
     webhookSecret: Boolean(process.env.WEBHOOK_SECRET),
+    billing: isBillingConfigured(), // moduł płatności: są STRIPE_SECRET_KEY, STRIPE_PRICE_ID i STRIPE_WEBHOOK_SECRET
   });
 }

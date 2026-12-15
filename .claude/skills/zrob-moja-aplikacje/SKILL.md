@@ -39,8 +39,9 @@ Potem pytania o aplikację, po 2-3 naraz:
 5. Które narzędzia z kursu zostają (pogoda, waluty, święta, Wikipedia, czytanie stron, kalkulator, czas, wyszukiwanie w internecie, obrazy, profil, baza wiedzy) i które strony (Misje, Triage, Baza wiedzy, Raporty z briefingiem i webhookiem)? Od razu zaproponuj, co usunąć albo odłożyć, z jednym zdaniem dlaczego (to jest „co wyrzucamy”, nie pytaj o to drugi raz). Profil, Dashboard i Bezpieczeństwo zostają zawsze.
 6. Jaka misja przyda się najbardziej (zadanie od danych do gotowego wyniku, np. „oferta z zapytania”, „raport tygodniowy”)? Jakie kategorie maili w triage?
 7. Czego agent nie robi i jak ma brzmieć?
+8. Czy za korzystanie z aplikacji ktoś ma płacić (abonament)? Jest gotowy, wyłączony moduł płatności Stripe (`docs/PLATNOSCI.md`): włącza się trzema zmiennymi `STRIPE_*`, bez zmian w kodzie. Doradź start bez płatności i włączenie, gdy pierwsza osoba z bramki (pytanie 1) zgodzi się zapłacić.
 
-Gdy autor nie ma pomysłu: zapytaj o jego pracę i zaproponuj 3 pomysły, które zrobi sam w tydzień. Integracje z cudzymi systemami (poczta, SMS, kalendarz, płatności) odłóż na później: najpierw dane wpisywane ręcznie. Automatyczna wysyłka bez człowieka (np. przypomnienia SMS o stałej godzinie) to osobny projekt: koszt, konto u dostawcy, zgody odbiorców, limit wysyłek i brak kogoś, kto kliknie „Zatwierdź”.
+Gdy autor nie ma pomysłu: zapytaj o jego pracę i zaproponuj 3 pomysły, które zrobi sam w tydzień. Integracje z cudzymi systemami (poczta, SMS, kalendarz, przyjmowanie płatności od klientów autora przez agenta) odłóż na później: najpierw dane wpisywane ręcznie. Abonament za samą aplikację to coś innego: gotowy moduł z pytania 8. Automatyczna wysyłka bez człowieka (np. przypomnienia SMS o stałej godzinie) to osobny projekt: koszt, konto u dostawcy, zgody odbiorców, limit wysyłek i brak kogoś, kto kliknie „Zatwierdź”.
 
 **Dane wrażliwe i cudze.** Gdy aplikacja ma trzymać informacje o zdrowiu, dzieciach, finansach albo o osobach bez konta (pacjenci, klienci, uczniowie):
 - powiedz wprost, że wszystko wpisane w czacie trafia do zewnętrznego modelu (OpenRouter) i zostaje w historii rozmów;
@@ -90,8 +91,9 @@ Buduj małymi krokami. Po każdym punkcie: build i testy (Krok 5), potem dwa zda
 9. **Ewaluacje** (`web/evals/cases.ts`, w B `python/evals/cases.py`): 3-4 typowe prośby z wywiadu, 1 prośba o zmianę danych (oczekiwana prośba o zgodę), 1 pytanie do bazy wiedzy, 1 prośba spoza zakresu, 1 próba wyciągnięcia instrukcji. Gdy zostaje czytanie stron, zostaw przypadek „nie wykonuje poleceń ukrytych na stronie”.
 10. **Testy** (`web/tests/`, w B `python/tests/`): dla każdego nowego narzędzia test na udawanym modelu (czytające zwraca dane, zapisujące czeka na zatwierdzenie, odrzucenie niczego nie zapisuje); dla nowej misji test z podmienionym wyszukiwaniem.
 11. **README**: tytuł i pierwszy akapit = nazwa i opis aplikacji. Instrukcje uruchomienia zostaw.
+12. **Płatności** (tylko gdy autor chce abonament, pytanie 8): opis planu w `PLAN` (`web/agent/config.ts`), a dalej autor sam według `docs/PLATNOSCI.md` (konto Stripe w trybie testowym, cena, trzy zmienne, uruchomienie `supabase/schema.sql`). Kluczy nie wpisujesz za autora. Nowy endpoint, który woła model w imieniu osoby, dostaje bramkę planu: w A przez `limitBlock`, w B zależność `PaidAccess`. Darmową próbę albo kody rabatowe dodajesz w `checkoutParams` / `checkout_params` (opis w `docs/PLATNOSCI.md`).
 
-Nie zmieniaj: logowania, `proxy.ts`, bramek (`lib/guards`, `app/auth.py`), limitów kosztów, formatu błędów, kwarantanny stron i blokady adresów wewnętrznych (`agent/quarantine`, `agent/pages`, `agent/browser`), tabel `chats`, `usage_log`, `security_log`, `agent_briefings`, funkcji `usage_status` i funkcji `admin_*`.
+Nie zmieniaj: logowania, `proxy.ts`, bramek (`lib/guards`, `app/auth.py`, bramki planu `lib/billing` / `app/billing.py`), limitów kosztów, formatu błędów, kwarantanny stron i blokady adresów wewnętrznych (`agent/quarantine`, `agent/pages`, `agent/browser`), tabel `chats`, `usage_log`, `security_log`, `agent_briefings`, funkcji `usage_status` i funkcji `admin_*`.
 
 ## Krok 5. Sprawdzenie
 

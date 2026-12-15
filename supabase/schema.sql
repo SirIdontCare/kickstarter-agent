@@ -276,6 +276,34 @@ revoke all on public.security_log from anon, authenticated;
 grant insert on public.security_log to authenticated;
 
 
+-- ---------- Plany (moduł płatności Stripe, opcjonalny: docs/PLATNOSCI.md) ----------
+-- Jeden wiersz na osobę: stan jej subskrypcji w Stripe. Zapisuje go WYŁĄCZNIE serwer kluczem secret,
+-- po zdarzeniu podpisanym przez Stripe (POST /api/billing/webhook). Osoba może tylko czytać swój wiersz:
+-- nie ma insert ani update, więc nikt nie wpisze sobie planu sam.
+-- Bez włączonego modułu tabela stoi pusta i niczego nie zmienia.
+
+create table if not exists public.subscriptions (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  stripe_customer_id text not null,
+  stripe_subscription_id text not null,
+  status text not null,
+  price_id text,
+  current_period_end timestamptz,
+  cancel_at_period_end boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.subscriptions enable row level security;
+
+drop policy if exists "subscriptions: czytanie własnego" on public.subscriptions;
+create policy "subscriptions: czytanie własnego" on public.subscriptions
+  for select to authenticated
+  using (user_id = (select auth.uid()));
+
+revoke all on public.subscriptions from anon, authenticated;
+grant select on public.subscriptions to authenticated;
+
+
 -- ---------- Zestawienia dla administratora (lekcje 10-11) ----------
 -- Wywołuje je tylko serwer kluczem secret, po sprawdzeniu ADMIN_EMAILS.
 

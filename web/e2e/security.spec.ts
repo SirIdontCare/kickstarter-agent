@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // Ochrona bez logowania (lekcja 7): strony aplikacji i endpointy nie wpuszczają obcych.
 
 test("strona aplikacji bez logowania przenosi na logowanie", async ({ page }) => {
-  for (const path of ["/chat", "/misje", "/admin/dashboard"]) {
+  for (const path of ["/chat", "/misje", "/plan", "/admin/dashboard"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/login$/);
   }
@@ -33,6 +33,10 @@ const PROTECTED: [method: "GET" | "POST" | "DELETE", path: string][] = [
   ["GET", "/api/admin/security"],
   ["GET", "/api/cron/morning"],
   ["POST", "/api/webhook"],
+  ["GET", "/api/billing"],
+  ["POST", "/api/billing/checkout"],
+  ["POST", "/api/billing/portal"],
+  ["POST", "/api/billing/webhook"],
 ];
 
 test("każdy endpoint bez logowania albo sekretu: 401 i komunikat po polsku, bez modelu", async ({ request }) => {
@@ -48,5 +52,5 @@ test("/api/health odpowiada i nie pokazuje wartości kluczy", async ({ request }
   const response = await request.get("/api/health");
   expect(response.ok()).toBe(true);
   const text = await response.text();
-  expect(text).not.toMatch(/sk-or-|eyJ[A-Za-z0-9_-]{20,}/); // ani klucza OpenRouter, ani tokenu JWT
+  expect(text).not.toMatch(/sk-or-|sk_(?:live|test)_|whsec_|eyJ[A-Za-z0-9_-]{20,}/); // ani kluczy OpenRouter i Stripe, ani tokenu JWT
 });

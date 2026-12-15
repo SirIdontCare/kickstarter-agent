@@ -156,7 +156,7 @@ async def test_przerwana_odpowiedz_i_tak_zapisuje_zuzycie(api: Any) -> None:
 
     request = Request({"type": "http", "method": "POST", "path": "/api/chat", "headers": [(b"content-type", b"application/json")], "query_string": b""}, receive)
     with agent.override(model=TestModel(call_tools=[], custom_output_text="długa odpowiedź " * 50)):
-        response = await chat_routes.chat(request, db=object())  # type: ignore[arg-type]
+        response = await chat_routes.chat(request, db=object(), _paid=None)  # type: ignore[arg-type]
         iterator = response.body_iterator
         while "długa" not in str(await iterator.__anext__()):  # przeglądarka odebrała pierwszy tekst...
             pass
