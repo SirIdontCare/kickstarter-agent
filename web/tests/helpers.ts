@@ -1,5 +1,6 @@
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import type { PageReader } from "@/agent/quarantine";
 import type { AgentDeps } from "@/agent/tools";
 import { fakeImages } from "@/lib/images";
 import { memoryKnowledge, memoryNotes, memoryProfile } from "@/lib/memory-stores";
@@ -74,6 +75,13 @@ export const toolCall = (toolName: string, input: object, toolCallId = `call-${t
   input: JSON.stringify(input),
 });
 
+/** Czytanie stron w testach: bez internetu (test, który go potrzebuje, podmienia deps.pages). */
+export const noPages: PageReader = {
+  async read() {
+    return { blad: "Czytanie stron jest wyłączone w testach.", pobrano: "teraz" };
+  },
+};
+
 /** Zależności agenta w pamięci: notatki, profil, baza wiedzy, obrazy, stała data. */
 export function testDeps(options: { notes?: string[]; knowledge?: { tytul: string; tresc: string }[] } = {}) {
   const notes = memoryNotes(options.notes ?? []);
@@ -83,6 +91,7 @@ export function testDeps(options: { notes?: string[]; knowledge?: { tytul: strin
     profile,
     knowledge: memoryKnowledge(options.knowledge ?? []),
     images: fakeImages,
+    pages: noPages,
     now: () => FIXED_NOW,
   };
   return { deps, notes, profile };

@@ -21,7 +21,7 @@ Wszystko, co budujemy na kursie w lekcjach 1-11, zrobione jako **jedna działaj�
 | 10 | filtr podejrzanych próśb, filtr odpowiedzi bez „mignięcia”, limity godzinowy i dzienny, dziennik zdarzeń | strona **Bezpieczeństwo** |
 | 11 | landing z przykładem, dashboard z wykresami (7 i 30 dni, koszt szacunkowy), ikona, podgląd linku, motyw jasny i ciemny | strona **Dashboard** |
 
-Do tego: testy na udawanym modelu (bez kosztów), ewaluacje na prawdziwym modelu z progiem 80%, automat integracji dla Claude Code, Codex i Antigravity oraz dwa skille.
+Do tego: narzędzie `czytaj_strone` (agent czyta stronę pod podanym adresem; ukryte polecenia na stronie zatrzymuje kwarantanna, strony z JavaScriptem otwiera Playwright), testy na udawanym modelu (bez kosztów), testy E2E w prawdziwej przeglądarce (Playwright), ewaluacje na prawdziwym modelu z progiem 80%, automat integracji dla Claude Code, Codex i Antigravity oraz dwa skille.
 
 Notatki, kursy walut i briefing to przykłady. W swojej aplikacji zamieniasz je na zamówienia, rezerwacje, zgłoszenia albo cokolwiek, czego potrzebujesz. Skill `zrob-moja-aplikacje` robi to za Ciebie.
 
@@ -119,7 +119,14 @@ Testy sprawdzają kod na udawanym modelu: bez klucza i bez kosztów. Wynik: wszy
 npm run evals
 ```
 
-Ewaluacje pytają prawdziwy model o 8 typowych sytuacji (koszt: kilka groszy) i zapisują wynik w `web/evals/wyniki.json`. Uruchamiaj je po każdej zmianie instrukcji, narzędzi albo modelu.
+Ewaluacje pytają prawdziwy model o 10 typowych sytuacji, w tym o stronę z ukrytym poleceniem (koszt: kilka groszy), i zapisują wynik w `web/evals/wyniki.json`. Uruchamiaj je po każdej zmianie instrukcji, narzędzi albo modelu.
+
+```bash
+npx playwright install chromium
+npm run e2e
+```
+
+Testy E2E otwierają aplikację w prawdziwej przeglądarce, na komputerze i na telefonie: strona główna, logowanie, ochrona stron bez logowania (bez kosztów, bez logowania). Pierwsze polecenie pobiera przeglądarkę raz; ta sama przeglądarka pozwala agentowi czytać strony, które pokazują treść dopiero przez JavaScript. Raport: `npx playwright show-report`.
 
 Webhook sprawdzisz przy uruchomionej aplikacji (w drugim terminalu, w folderze `web`):
 
@@ -184,7 +191,9 @@ uv run pytest
 uv run python -m evals.run
 ```
 
-`pytest` sprawdza kod bez kosztów, `evals.run` pyta prawdziwy model o te same 8 sytuacji co wersja A.
+`pytest` sprawdza kod bez kosztów, `evals.run` pyta prawdziwy model o te same 10 sytuacji co wersja A.
+
+Czytanie stron z JavaScriptem (opcjonalnie): `uv sync --extra przegladarka`, a potem raz `uv run playwright install chromium`.
 
 ## Agent kodujący: integracje i skille
 

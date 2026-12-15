@@ -48,7 +48,15 @@ def memory_deps(
         knowledge=MemoryKnowledge(knowledge),
         images=FakeImages(),
         now=fixed_now,
+        pages=NoPages(),
     )
+
+
+class NoPages:
+    """Czytanie stron w testach: bez internetu (test, który go potrzebuje, podmienia deps.pages)."""
+
+    async def read(self, adres: str, pytanie: str) -> dict[str, Any]:
+        return {"blad": "Czytanie stron jest wyłączone w testach.", "pobrano": "teraz"}
 
 
 def scripted_model(tool_name: str, args: dict[str, object], final_text: str) -> FunctionModel:

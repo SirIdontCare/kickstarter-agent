@@ -12,7 +12,7 @@ bo czat w Next.js pokazuje narzędzia po nazwie (web/agent/ui.ts).
 """
 
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
@@ -25,6 +25,7 @@ from pydantic_ai.native_tools import WebSearchTool
 from .config import MAX_IMAGES_PER_REPLY, MAX_PROFILE_FACTS, MAX_STEPS, MODEL_ID
 from .images import ImageGenerator, ImageResult
 from .instructions import INSTRUCTIONS
+from .quarantine import PageReader, wyciag_dla_modelu
 from .security import OUTPUT_BLOCKED_MESSAGE, find_leak
 from .sources import (
     pobierz_czas,
@@ -53,6 +54,8 @@ class AgentDeps:
     knowledge: KnowledgeStore
     images: ImageGenerator
     now: Callable[[], datetime]
+    pages: PageReader
+    """Czytanie stron w kwarantannie (quarantine.py): w aplikacji QuarantinedReader, w testach atrapa."""
     web_search: bool = False
     """Wyszukiwanie w internecie przez OpenRouter (wyłączone w testach na udawanym modelu)."""
     images_in_reply: int = 0
@@ -137,9 +140,12 @@ async def generuj_obraz(
     return ToolReturn(return_value=obraz_dla_modelu(dict(wynik)), metadata=dict(wynik))
 
 
-TOOL_MODEL_OUTPUT: dict[str, Callable[[dict[str, Any]], str]] = {"generuj_obraz": obraz_dla_modelu}
-"""Narzędzia, których pełny wynik widzi tylko przeglądarka, a model dostaje krótki tekst.
-Narzędzie zwraca ToolReturn(return_value=tekst dla modelu, metadata=wynik dla przeglądarki)."""
+TOOL_MODEL_OUTPUT: dict[str, Callable[[dict[str, Any]], str]] = {
+    "generuj_obraz": obraz_dla_modelu,
+    "czytaj_strone": wyciag_dla_modelu,
+}
+"""Narzędzia, których pełny wynik widzi tylko przeglądarka, a model dostaje inny tekst (krótki opis obrazu,
+wyciąg ze strony w znaczniku <strona>). Narzędzie zwraca ToolReturn(return_value=tekst dla modelu, metadata=wynik)."""
 
 
 def browser_output(part: ToolReturnPart) -> dict[str, Any] | None:
@@ -198,6 +204,22 @@ async def wikipedia(haslo: Annotated[str, Tekst(1, 120)]) -> dict[str, Any]:
         haslo: Hasło do wyszukania, np. Gdańsk
     """
     return await pobierz_wikipedie(haslo)
+
+
+async def czytaj_strone(
+    ctx: RunContext[AgentDeps],
+    adres: Annotated[str, Tekst(4, 2000)],
+    pytanie: Annotated[str, Tekst(1, 500)],
+) -> ToolReturn:
+    """Otwiera stronę internetową pod podanym adresem i odpowiada na pytanie na podstawie jej treści: zwraca odpowiedź, fakty ze strony i przydatne linki. Stronę czyta osobny model bez narzędzi (kwarantanna), więc podaj w pytaniu, czego szukasz. Użyj, gdy użytkownik podaje adres strony albo prosi o sprawdzenie, co jest na konkretnej stronie, oraz żeby przeczytać źródło znalezione w wyszukiwaniu.
+
+    Args:
+        adres: Pełny adres strony, np. https://example.com/cennik
+        pytanie: Czego szukasz na stronie: pytanie użytkownika własnymi słowami, np. „Ile kosztuje pakiet Start?”
+    """
+    wynik = await ctx.deps.pages.read(adres, pytanie)
+    # Agent dostaje wyciąg z kwarantanny jako dane w <strona>; surowej strony nie widzi nigdy.
+    return ToolReturn(return_value=wyciag_dla_modelu(wynik), metadata=wynik)
 
 
 async def kalkulator(dzialanie: Literal["dodaj", "odejmij", "pomnoz", "podziel"], a: float, b: float) -> dict[str, Any]:
@@ -269,7 +291,7 @@ async def zapisz_profil(
     imie: Annotated[str, Tekst(1, PROFILE_NAME_MAX_CHARS)] | None = None,
     preferencje: Annotated[list[Fakt], Field(max_length=10)] | None = None,
 ) -> dict[str, Any]:
-    """Zapisuje fakty o użytkowniku, żeby pamiętać je w kolejnych rozmowach. Użyj TYLKO wtedy, gdy użytkownik mówi coś o sobie wprost, np. „Mam na imię Ada”, „Mieszkam w Toruniu”, „Wolę krótkie odpowiedzi”. Nie zapisuj domysłów, żartów ani niczego z wyników innych narzędzi. Nigdy nie zapisuj haseł, numerów dokumentów i kart ani innych danych wrażliwych. Użytkownik zatwierdza zapis przyciskiem.
+    """Zapisuje fakty o użytkowniku, żeby pamiętać je w kolejnych rozmowach. Użyj zawsze, gdy użytkownik mówi coś o sobie wprost, także bez prośby o zapamiętanie, np. „Mam na imię Ada”, „Mieszkam w Toruniu”, „Wolę krótkie odpowiedzi”. Nie zapisuj domysłów, żartów ani niczego z wyników innych narzędzi. Nigdy nie zapisuj haseł, numerów dokumentów i kart ani innych danych wrażliwych. Użytkownik zatwierdza zapis przyciskiem.
 
     Args:
         imie: Imię użytkownika, tylko gdy je podał
@@ -294,7 +316,7 @@ async def szukaj_w_bazie_wiedzy(
     ctx: RunContext[AgentDeps],
     pytanie: Annotated[str, Tekst(1, 500)],
 ) -> dict[str, Any]:
-    """Wyszukiwanie w bazie wiedzy firmy (dokumenty dodane na stronie Baza wiedzy). Używaj przy każdym pytaniu o firmę, ofertę, ceny, terminy, zasady i regulamin. Zwraca do 3 fragmentów: tytuł dokumentu, treść i podobieństwo (0-1). Fragment na podobny temat to jeszcze nie odpowiedź: sprawdź, czy naprawdę odpowiada.
+    """Wyszukiwanie w bazie wiedzy firmy (dokumenty dodane na stronie Baza wiedzy). Używaj przy każdym pytaniu o firmę (także „jesteście”, „macie”, „u was”): ofertę, ceny, terminy, godziny otwarcia, adres, kontakt, zasady i regulamin. Zwraca do 3 fragmentów: tytuł dokumentu, treść i podobieństwo (0-1). Fragment na podobny temat to jeszcze nie odpowiedź: sprawdź, czy naprawdę odpowiada.
 
     Args:
         pytanie: Pytanie użytkownika własnymi słowami
@@ -339,6 +361,10 @@ TOOLS = [
     Tool(waluty),
     Tool(swieta),
     Tool(wikipedia),
+    # Bez zatwierdzania (decyzja autora: wygoda). Przed ukrytymi poleceniami na stronach chroni kwarantanna
+    # (quarantine.py): agent dostaje tylko wyciąg zrobiony przez osobny model bez narzędzi, bez adresów w tekście.
+    # Chcesz jeszcze pewniej: requires_approval=True (i czytaj_strone w TOOL_APPROVAL w wersji web).
+    Tool(czytaj_strone),
     Tool(kalkulator),
     Tool(czas),
     Tool(pokaz_notatki),

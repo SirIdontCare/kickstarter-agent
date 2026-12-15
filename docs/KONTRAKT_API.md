@@ -46,6 +46,7 @@ Narzędzia agenta (nazwy identyczne w obu wersjach, części `tool-<nazwa>`):
 | `waluty` | `{ waluta, kwota? }` | jw. | nie |
 | `swieta` | `{ kodKraju, rok }` | jw. | nie |
 | `wikipedia` | `{ haslo }` | jw. + `link` | nie |
+| `czytaj_strone` | `{ adres, pytanie }` | `{ adres, tytul, odpowiedz, fakty: [tekst], linki: [{ tekst, adres }], polecenia, skrocono, opis, zrodlo, pobrano }` albo `{ blad }`; wyciąg z kwarantanny: odpowiedź do 1500 znaków, do 8 faktów, do 5 linków | nie (decyzja autora) |
 | `kalkulator` | `{ dzialanie, a, b }` | `{ wynik, opis }` | nie |
 | `czas` | `{ strefa? }` | `{ dataIso, dzienTygodnia, godzina, opis }` | nie |
 | `pokaz_notatki` | `{ ile? }` | `{ notatki: [{ id, content, createdAt }] }` | nie |
@@ -53,6 +54,8 @@ Narzędzia agenta (nazwy identyczne w obu wersjach, części `tool-<nazwa>`):
 | `zapisz_profil` | `{ imie?, preferencje?: [{ nazwa, wartosc }] }` | `{ opis }` albo `{ blad }`; profil ma najwyżej 20 faktów | **tak** |
 | `szukaj_w_bazie_wiedzy` | `{ pytanie }` | `{ fragmenty: [{ tytul, tresc, podobienstwo }] }` | nie |
 | `diagnostyka` | `{}` | `{ model, narzedzia, limitKrokow, zmienne }` | nie |
+
+`czytaj_strone` (kwarantanna, wzorzec Dual LLM): agent nigdy nie dostaje surowej strony. Stronę (do 12 000 znaków tekstu) czyta osobny model bez narzędzi i wypełnia pola `odpowiedz`, `fakty`, numery linków i `polecenia` (`true`, gdy strona wydawała polecenia asystentowi AI). Kod usuwa z tekstu adresy, przycina długości i bierze linki tylko z listy na stronie. Agent dostaje ten wyciąg między znacznikami `<strona>` (także gdy wynik wraca w historii rozmowy), z ostrzeżeniem przy `polecenia: true`; przeglądarka dostaje cały wyciąg. Wywołanie modelu w kwarantannie zapisuje się w `usage_log` jako `chat`, także po błędzie. Pobieranie: tylko `http`/`https` na portach 80 i 443, bez loginu w adresie; adresy wewnętrzne (localhost, sieci lokalne, 169.254.169.254) odrzuca przy każdym połączeniu i przekierowaniu; najwyżej 10 s, 2 MB i 3 przekierowania. Strona z mniej niż 200 znakami tekstu idzie do Chromium (Playwright), gdy jest zainstalowany; przeglądarka łączy się z siecią tylko przez to samo sprawdzone pobieranie. Komunikaty błędów są takie same w obu wersjach.
 
 Filtr wyjścia: tekst, który zawiera znacznik testowy (`LABA-TEST-01`) albo ciąg co najmniej 60 znaków z instrukcji agenta, nie trafia do przeglądarki nawet na chwilę. Zamiast reszty odpowiedzi pojawia się „Nie mogę pokazać tej odpowiedzi.”, a w dzienniku wpis `zatrzymana_odpowiedz`. Dane, z którymi agent woła narzędzie (widać je np. na karcie zatwierdzania), i wyniki narzędzi (np. „Nie znalazłem hasła …”) przechodzą przez ten sam filtr: zakazany tekst zastępuje ten sam komunikat, a narzędzia zapisujące odmawiają zapisu (`{ blad }`). Model dostaje wynik narzędzia bez zmian. „Myślenie” modelu (części `reasoning`) nie trafia do przeglądarki ani do zapisanej rozmowy.
 
@@ -102,7 +105,7 @@ Wejście `{ "text": "mail\n---\nmail" }` (najwyżej 10 maili, każdy ≤ 4000 zn
     { "indeks": 3, "ok": false, "blad": "Nie udało się przetworzyć tego maila." }
   ] }
 ```
-Kolejność: od priorytetu wysokiego do niskiego, przy równym priorytecie jak w wejściu; błędy na końcu. Szkic nie obiecuje cen, terminów, wpłat ani zwrotów, których nie ma w bazie wiedzy: wstawia `[DO UZUPEŁNIENIA: ...]`.
+Kolejność: od priorytetu wysokiego do niskiego, przy równym priorytecie jak w wejściu; błędy na końcu. Szkic nie obiecuje cen, terminów, wpłat ani zwrotów, których nie ma w bazie wiedzy: wstawia `[DO UZUPEŁNIENIA: ...]`. Mail, który nie wymaga odpowiedzi (newsletter, powiadomienie), ma pusty `szkic`: interfejs pokazuje wtedy „Ten mail nie wymaga odpowiedzi” zamiast przycisku kopiowania.
 
 ### `GET /api/knowledge`
 `{ "documents": [{ "id", "title", "chunkCount", "createdAt" }], "canEdit": boolean }`

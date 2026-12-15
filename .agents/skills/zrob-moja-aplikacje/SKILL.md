@@ -22,7 +22,7 @@ Jeśli w `docs/` są `BRIEF.md` i `SPEC.md` (skill `pawel-protocol`), weź odpow
 2. Trzy najczęstsze prośby użytkownika (przykładowe zdania).
 3. Co aplikacja ma pamiętać: jedna główna „rzecz” (np. zamówienie, rezerwacja, zgłoszenie, klient) i jej pola z przykładami. Czy notatki zostają obok, czy znikają?
 4. Które działania agenta coś zmieniają, wysyłają albo kosztują? Te będą wymagały „Zatwierdź”.
-5. Które narzędzia z kursu zostają (pogoda, waluty, święta, Wikipedia, kalkulator, czas, wyszukiwanie w internecie, obrazy, profil, baza wiedzy) i które strony (Misje, Triage, Baza wiedzy, Raporty z briefingiem i webhookiem)? Zaproponuj odpowiedź z uzasadnieniem. Domyślnie zostaje wszystko, co pasuje do tematu; Profil, Dashboard i Bezpieczeństwo zostają zawsze.
+5. Które narzędzia z kursu zostają (pogoda, waluty, święta, Wikipedia, czytanie stron, kalkulator, czas, wyszukiwanie w internecie, obrazy, profil, baza wiedzy) i które strony (Misje, Triage, Baza wiedzy, Raporty z briefingiem i webhookiem)? Zaproponuj odpowiedź z uzasadnieniem. Domyślnie zostaje wszystko, co pasuje do tematu; Profil, Dashboard i Bezpieczeństwo zostają zawsze.
 6. Jaka misja przyda się najbardziej (zadanie od danych do gotowego wyniku, np. „oferta z zapytania”, „raport tygodniowy”)? Jakie kategorie maili w triage?
 7. Czego agent nie robi i jak ma brzmieć?
 
@@ -61,7 +61,7 @@ Nie zmieniaj: logowania, `proxy.ts`, bramek (`lib/guards`, `app/auth.py`), limit
 
 ## Krok 5. Sprawdzenie
 
-- Wersja A, w `web`: `npm run build` i `npm test`.
+- Wersja A, w `web`: `npm run build`, `npm test` i `npm run e2e` (gdy zmieniał się wygląd albo strony).
 - Wersja B, w `python`: `uv run pytest`, a w `web`: `npm run build`.
 - Napraw błędy, zanim skończysz. Nie wyłączaj testów, żeby przeszły.
 - Zapytaj autora, czy uruchomić ewaluacje (`npm run evals` albo `uv run python -m evals.run`): kosztują kilka groszy. Wynik poniżej progu: pokaż przypadki, które nie przeszły, i zaproponuj poprawkę instrukcji albo opisów narzędzi.

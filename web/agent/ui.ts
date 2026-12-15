@@ -12,6 +12,7 @@ export const TOOL_LABELS: Record<string, string> = {
   waluty: "💱 Kursy walut",
   swieta: "📅 Dni wolne",
   wikipedia: "📚 Wikipedia",
+  czytaj_strone: "🌐 Czytanie strony",
   kalkulator: "🧮 Kalkulator",
   czas: "🕒 Data i czas",
   pokaz_notatki: "📒 Odczyt notatek",

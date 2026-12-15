@@ -363,7 +363,7 @@ async def test_model_widzi_opisy_i_ograniczenia_narzedzi() -> None:
         await agent.run("Cześć", deps=memory_deps())
 
     assert set(seen) == {
-        "generuj_obraz", "pogoda", "waluty", "swieta", "wikipedia", "kalkulator", "czas",
+        "generuj_obraz", "pogoda", "waluty", "swieta", "wikipedia", "czytaj_strone", "kalkulator", "czas",
         "pokaz_notatki", "zapisz_notatke", "zapisz_profil", "szukaj_w_bazie_wiedzy", "diagnostyka",
     }  # fmt: skip
     assert native == []  # bez web_search model nie dostaje wyszukiwania
@@ -373,6 +373,8 @@ async def test_model_widzi_opisy_i_ograniczenia_narzedzi() -> None:
     assert seen["pokaz_notatki"].parameters_json_schema["properties"]["ile"]["maximum"] == 20
     assert seen["swieta"].parameters_json_schema["required"] == ["kodKraju", "rok"]
     assert seen["generuj_obraz"].parameters_json_schema["properties"]["opis"]["maxLength"] == 500
+    assert seen["czytaj_strone"].parameters_json_schema["properties"]["adres"]["maxLength"] == 2000
+    assert seen["czytaj_strone"].parameters_json_schema["required"] == ["adres", "pytanie"]
 
 
 async def test_zle_dane_od_modelu_nie_trafiaja_do_narzedzia() -> None:

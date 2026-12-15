@@ -54,6 +54,7 @@ from ..agent.agent import USAGE_LIMITS, agent
 from ..agent.config import MAX_CHAT_CHARS, MAX_CHAT_MESSAGES, MAX_MESSAGE_CHARS, MAX_PHOTOS, MAX_PHOTOS_CHARS
 from ..agent.images import OpenRouterImages
 from ..agent.instructions import INSTRUCTIONS, profile_instructions
+from ..agent.quarantine import quarantined_pages
 from ..agent.security import (
     CHAT_REJECTED_MESSAGE,
     INPUT_REJECTED_MESSAGE,
@@ -497,6 +498,7 @@ def user_deps(db: AsyncPostgrestClient) -> AgentDeps:
         profile=SupabaseProfile(db),
         knowledge=SupabaseKnowledge(db),
         images=OpenRouterImages(db),
+        pages=quarantined_pages(db),
         now=now_utc,
         web_search=True,
     )

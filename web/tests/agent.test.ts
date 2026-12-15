@@ -7,7 +7,7 @@ import { MAX_STEPS } from "@/agent/config";
 import { instructionsFor } from "@/agent/instructions";
 import { summarize, transcriptOf } from "@/agent/summary";
 import { cleanProfile, mergeProfile } from "@/agent/tools";
-import { FIXED_NOW, mockModel, testDeps, text, toolCall, usage } from "./helpers";
+import { FIXED_NOW, mockModel, promptText, testDeps, text, toolCall, usage } from "./helpers";
 
 // Agent i jego narzędzia na udawanym modelu (lekcje 3-6).
 
@@ -138,12 +138,19 @@ test("szukaj_w_bazie_wiedzy zwraca fragmenty z tytułem dokumentu", async () => 
 
 test("generuj_obraz: obraz idzie do czatu, a do modelu krótki tekst", async () => {
   const { deps } = testDeps();
-  const { model } = mockModel([[toolCall("generuj_obraz", { opis: "logo" })], [text("Gotowe.")]]);
+  const prompts: string[] = [];
+  const responses = [[toolCall("generuj_obraz", { opis: "logo" })], [text("Gotowe.")]];
+  const model = new MockLanguageModelV4({
+    doGenerate: async ({ prompt }) => {
+      prompts.push(promptText(prompt)); // to, co naprawdę dostał model
+      return { content: responses[prompts.length - 1], finishReason: { unified: prompts.length === 1 ? "tool-calls" : "stop", raw: undefined }, usage, warnings: [] };
+    },
+  });
   const result = await createAgent(deps, { model }).generate({ prompt: "Narysuj logo" });
   const output = result.steps[0].toolResults[0].output as { obraz: string };
   assert.match(output.obraz, /^data:image\/png;base64,/);
-  const toModel = JSON.stringify(result.steps[1].request);
-  assert.doesNotMatch(toModel, /base64/, "obraz trafił do modelu");
+  assert.match(prompts[1], /Obraz wygenerowany i pokazany użytkownikowi/);
+  assert.doesNotMatch(prompts[1], /base64/, "obraz trafił do modelu");
 });
 
 test("limit kroków: w ostatnim kroku model nie może wołać narzędzi, więc odpowiedź kończy się tekstem", async () => {

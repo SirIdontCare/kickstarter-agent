@@ -25,9 +25,10 @@ const components: Components = {
   ),
 };
 
-export default function Markdown({ text }: { text: string }) {
+/** className: wygląd pojemnika (domyślnie dymek odpowiedzi w czacie). */
+export default function Markdown({ text, className = "bubble md" }: { text: string; className?: string }) {
   return (
-    <div className="bubble md">
+    <div className={className}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </ReactMarkdown>

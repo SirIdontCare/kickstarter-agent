@@ -5,6 +5,7 @@ import type { AgentDeps, Profile } from "@/agent/tools";
 import { openRouterImages } from "./images";
 import { supabaseKnowledge } from "./knowledge-search";
 import { supabaseNotes } from "./notes-db";
+import { quarantinedPages } from "./page-reader";
 import { supabaseProfile } from "./profile-db";
 import type { Auth } from "./supabase-server";
 
@@ -19,6 +20,7 @@ export function userDeps(auth: Auth): AgentDeps {
     profile: supabaseProfile(auth.db),
     knowledge: supabaseKnowledge(auth.db),
     images: openRouterImages(auth.db),
+    pages: quarantinedPages(auth.db),
     now: () => new Date(),
     webSearch: true,
   };

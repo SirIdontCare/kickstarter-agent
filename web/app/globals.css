@@ -1168,44 +1168,44 @@ textarea {
 }
 
 /* Odpowiedź agenta w Markdownie (components/Markdown.tsx): akapity, listy, kod, tabele. */
-.bubble.md {
+.md {
   white-space: normal;
 }
 
-.bubble.md > :first-child {
+.md > :first-child {
   margin-top: 0;
 }
 
-.bubble.md > :last-child {
+.md > :last-child {
   margin-bottom: 0;
 }
 
-.bubble.md p,
-.bubble.md ul,
-.bubble.md ol,
-.bubble.md pre,
-.bubble.md blockquote,
-.bubble.md .table-wrap {
+.md p,
+.md ul,
+.md ol,
+.md pre,
+.md blockquote,
+.md .table-wrap {
   margin: 0 0 10px;
 }
 
-.bubble.md ul,
-.bubble.md ol {
+.md ul,
+.md ol {
   padding-left: 22px;
 }
 
-.bubble.md li + li {
+.md li + li {
   margin-top: 4px;
 }
 
-.bubble.md h1,
-.bubble.md h2,
-.bubble.md h3 {
+.md h1,
+.md h2,
+.md h3 {
   font-size: 1rem;
   margin: 14px 0 6px;
 }
 
-.bubble.md code {
+.md code {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: 0.9em;
   padding: 1px 5px;
@@ -1213,29 +1213,29 @@ textarea {
   background: var(--bg);
 }
 
-.bubble.md pre {
+.md pre {
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--bg);
   overflow-x: auto;
 }
 
-.bubble.md pre code {
+.md pre code {
   padding: 0;
   background: none;
 }
 
-.bubble.md blockquote {
+.md blockquote {
   padding-left: 12px;
   border-left: 3px solid var(--border);
   color: var(--muted);
 }
 
-.bubble.md table {
+.md table {
   font-size: 0.92rem;
 }
 
-.bubble.md th {
+.md th {
   background: var(--bg);
 }
 
@@ -1461,9 +1461,31 @@ td {
 .briefing summary {
   cursor: pointer;
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.briefing-head {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 8px;
+}
+
+.briefing-preview {
+  display: block;
+}
+
+.briefing[open] .briefing-preview {
+  display: none;
+}
+
+.briefing-body {
+  margin-top: 12px;
+}
+
+.briefing-body > :first-child {
+  margin-top: 0;
 }
 
 .alerts {

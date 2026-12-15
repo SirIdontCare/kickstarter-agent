@@ -90,15 +90,21 @@ export default function TriageView() {
                     <span className="badge">priorytet: {card.priorytet}</span>
                   </p>
                   <p className="small">{card.uzasadnienie}</p>
-                  <pre className="draft">{card.szkic}</pre>
-                  {card.zrodla.map((zrodlo) => (
-                    <p key={zrodlo} className="small muted">
-                      📎 Źródło: {zrodlo}
-                    </p>
-                  ))}
-                  <button type="button" className="ghost" onClick={() => copy(card)}>
-                    {copied === card.indeks ? "Skopiowano ✓" : "Kopiuj szkic"}
-                  </button>
+                  {card.szkic.trim() ? (
+                    <>
+                      <pre className="draft">{card.szkic}</pre>
+                      {card.zrodla.map((zrodlo) => (
+                        <p key={zrodlo} className="small muted">
+                          📎 Źródło: {zrodlo}
+                        </p>
+                      ))}
+                      <button type="button" className="ghost" onClick={() => copy(card)}>
+                        {copied === card.indeks ? "Skopiowano ✓" : "Kopiuj szkic"}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="small muted">✓ Ten mail nie wymaga odpowiedzi.</p>
+                  )}
                 </article>
               ) : (
                 <article key={card.indeks} className="card triage-card">
