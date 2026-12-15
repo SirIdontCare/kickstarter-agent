@@ -16,7 +16,19 @@ Sprawdź, czy w `web/.env.local` jest ustawiona zmienna `AGENT_API_URL` (nie czy
 
 ## Krok 2. Wywiad
 
-Jeśli w `docs/` są `BRIEF.md` i `SPEC.md` (skill `pawel-protocol`), weź odpowiedzi stamtąd i dopytaj tylko o braki. W przeciwnym razie pytaj po 2-3 pytania naraz:
+Jeśli w `docs/` są `BRIEF.md` i `SPEC.md` (skill `pawel-protocol`), weź odpowiedzi stamtąd i dopytaj tylko o braki.
+
+W przeciwnym razie zacznij od **bramki: 5 pytań kontrolnych**. Przebudowa aplikacji to kilka godzin pracy; te pytania sprawdzają, czy jest sens ją zaczynać.
+
+1. Kto konkretnie użyje aplikacji w pierwszym tygodniu? (imię albo jeden typ osoby, nie „klienci”)
+2. Opisz ostatni raz, kiedy ta osoba miała ten problem: co zrobiła, ile to trwało?
+3. Która decyzja zależy od tego, co agent znajdzie po drodze? (jeśli żadna, wystarczy formularz albo skrypt)
+4. Co się stanie, gdy agent się pomyli, i kto to zauważy?
+5. Po czym za miesiąc poznasz, że aplikacja działa? Podaj liczbę.
+
+Ogólnik („pomagać”, „usprawnić”, „wszyscy”, „szybciej”) dopytaj: co dokładnie, kto dokładnie, o ile. Po dwóch próbach bez konkretu zapisz brak jako ryzyko. Gdy dwie odpowiedzi zostają mgliste albo pytanie 3 nie ma odpowiedzi, powiedz to wprost i zaproponuj najpierw tryb szybki `pawel-protocol` (etapy 0-1, ok. godziny). Autor może świadomie pominąć tę radę: wtedy zapisz to w planie jako ryzyko i idź dalej.
+
+Potem pytania o aplikację, po 2-3 naraz:
 
 1. Dla kogo jest aplikacja i jaki problem rozwiązuje? Robocza nazwa i jedno zdanie opisu.
 2. Trzy najczęstsze prośby użytkownika (przykładowe zdania).
@@ -30,11 +42,19 @@ Gdy autor nie ma pomysłu: zapytaj o jego pracę i zaproponuj 3 pomysły, które
 
 ## Krok 3. Plan do akceptacji
 
-Pokaż krótki plan, zanim cokolwiek zmienisz: nazwa, opis, 3 funkcje na landing, funkcje z kursu do usunięcia (strony i narzędzia), tabela (kolumny, typy, ograniczenia), nowe narzędzia (nazwa `snake_case` bez polskich znaków, kiedy używać, czy wymaga zatwierdzenia), nowa misja (pola formularza i kształt wyniku), kategorie triage, typy zdarzeń webhooka, przypadki ewaluacji. Czekaj na wyraźne „tak”.
+Pokaż krótki plan, zanim cokolwiek zmienisz: nazwa, opis, 3 funkcje na landing, funkcje z kursu do usunięcia (strony i narzędzia), tabela (kolumny, typy, ograniczenia), nowe narzędzia (nazwa `snake_case` bez polskich znaków, kiedy używać, czy wymaga zatwierdzenia), nowa misja (pola formularza i kształt wyniku), kategorie triage, typy zdarzeń webhooka, przypadki ewaluacji, miara sukcesu (pytanie 5) i ryzyka z wywiadu.
+
+**Co wyrzucamy.** Z każdej listy (narzędzia, strony, misje) zaproponuj, co usunąć albo odłożyć, z jednym zdaniem dlaczego. Autor, który chce wszystkiego, wskazuje jedną funkcję na pierwszy tydzień; resztę zapisz w planie jako „później”.
+
+**Bezpieczeństwo każdego nowego narzędzia** (w planie, przy narzędziu): czyje dane czyta (tylko tej osoby, RLS), co zmienia (wtedy zatwierdzanie), czy czyta treść z zewnątrz (to dane, nie polecenia), czy coś wysyła na zewnątrz. Gdy narzędzie ma naraz dane prywatne, treść z zewnątrz i kanał wysyłki, powiedz autorowi, którą z tych cech usuwasz albo jak ją ograniczasz.
+
+Czekaj na wyraźne „tak”.
 
 ## Krok 4. Przeróbka
 
 Rób zmiany w tej kolejności. W wersji B zmiany logiki wprowadzasz w `python/`, a pliki web dotykasz tylko w punktach 0, 1 i 4.
+
+Buduj małymi krokami. Po każdym punkcie: build i testy (Krok 5), potem dwa zdania dla autora: co się zmieniło i jak to zobaczyć w przeglądarce. Z czerwonymi testami nie przechodzisz do następnego punktu. Po punktach 0, 3 i 4 zaproponuj osobny commit.
 
 0. **Usuwanie funkcji** (tylko te z zaakceptowanego planu, jako pierwszy, osobny krok; zaproponuj autorowi osobny commit). Funkcję usuwasz w całości, w obu wersjach, żeby nie zostały martwe endpointy:
    - link w `web/app/components/AppShell.tsx`, strona `web/app/<strona>/`, jej komponent w `web/app/components/`;
@@ -69,4 +89,4 @@ Nie zmieniaj: logowania, `proxy.ts`, bramek (`lib/guards`, `app/auth.py`), limit
 
 ## Krok 6. Podsumowanie dla autora
 
-W 3 punktach: co się zmieniło (nazwa, tabela, narzędzia, misja), co zrobić w Supabase i na stronie Baza wiedzy oraz jak sprawdzić w przeglądarce (2-3 zdania do wpisania w czacie, w tym jedno z zatwierdzaniem), wynik testów i ewaluacji. Na koniec zaproponuj jeden następny krok: wdrożenie (README, sekcja „Wdrożenie na Vercel”), integracje agentów (`docs/INTEGRACJE.md`) albo kolejny etap `pawel-protocol`.
+W 3 punktach: co się zmieniło (nazwa, tabela, narzędzia, misja), co zrobić w Supabase i na stronie Baza wiedzy oraz jak sprawdzić w przeglądarce (2-3 zdania do wpisania w czacie, w tym jedno z zatwierdzaniem), wynik testów i ewaluacji. Na koniec zaproponuj jeden następny krok: audyt przed wdrożeniem (skill `audyt-bezpieczenstwa`), wdrożenie (README, sekcja „Wdrożenie na Vercel”), nauka samodzielnych zmian z mentorem (skill `mentor-aplikacji`), integracje agentów (`docs/INTEGRACJE.md`) albo kolejny etap `pawel-protocol`.

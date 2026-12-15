@@ -21,7 +21,7 @@ Wszystko, co budujemy na kursie w lekcjach 1-11, zrobione jako **jedna działaj�
 | 10 | filtr podejrzanych próśb, filtr odpowiedzi bez „mignięcia”, limity godzinowy i dzienny, dziennik zdarzeń | strona **Bezpieczeństwo** |
 | 11 | landing z przykładem, dashboard z wykresami (7 i 30 dni, koszt szacunkowy), ikona, podgląd linku, motyw jasny i ciemny | strona **Dashboard** |
 
-Do tego: narzędzie `czytaj_strone` (agent czyta stronę pod podanym adresem; ukryte polecenia na stronie zatrzymuje kwarantanna, strony z JavaScriptem otwiera Playwright), testy na udawanym modelu (bez kosztów), testy E2E w prawdziwej przeglądarce (Playwright), ewaluacje na prawdziwym modelu z progiem 80%, automat integracji dla Claude Code, Codex i Antigravity oraz dwa skille.
+Do tego: narzędzie `czytaj_strone` (agent czyta stronę pod podanym adresem; ukryte polecenia na stronie zatrzymuje kwarantanna, strony z JavaScriptem otwiera Playwright), testy na udawanym modelu (bez kosztów), testy E2E w prawdziwej przeglądarce (Playwright), ewaluacje na prawdziwym modelu z progiem 80%, automat integracji dla Claude Code, Codex i Antigravity oraz cztery skille: do projektowania, budowy, audytu bezpieczeństwa i nauki.
 
 Notatki, kursy walut i briefing to przykłady. W swojej aplikacji zamieniasz je na zamówienia, rezerwacje, zgłoszenia albo cokolwiek, czego potrzebujesz. Skill `zrob-moja-aplikacje` robi to za Ciebie.
 
@@ -216,6 +216,10 @@ Playwright pojawia się w projekcie w dwóch rolach. Tutaj to **narzędzie Twoje
 |---|---|---|
 | `pawel-protocol` | zanim zaczniesz zmieniać kod | prowadzi przez projektowanie agenta (etapy 0-8 ścieżki zaawansowanej): brief, specyfikacja, architektura, plan, ewaluacje, bezpieczeństwo, wdrożenie, retro; zapisuje dokumenty w `docs/` |
 | `zrob-moja-aplikacje` | gdy wiesz, co budujesz | przerabia aplikację na Twoją: nazwa, charakter, Twoja tabela i narzędzia z zatwierdzaniem, misja, triage, zdarzenia, ewaluacje, testy |
+| `audyt-bezpieczenstwa` | przed wdrożeniem i po każdym nowym narzędziu albo tabeli | sprawdza aplikację jak atakujący: sekrety, logowanie, RLS, prompt injection, wycieki danych, koszty, zależności, wdrożenie; dopisuje ataki do ewaluacji i zapisuje raport w `docs/AUDYT.md` |
+| `mentor-aplikacji` | gdy chcesz rozumieć i zmieniać kod sam | tłumaczy, jak działa aplikacja, prowadzi przez zmianę z podpowiedziami, robi przegląd Twojego kodu, debuguje z Tobą i układa plan ćwiczeń |
+
+Wszystkie skille najpierw dopytują: o konkretne przykłady, liczby i to, co się stanie, gdy agent się pomyli. Mgliste odpowiedzi nie przechodzą bez komentarza.
 
 Napisz do agenta:
 
@@ -228,6 +232,8 @@ a po zaprojektowaniu:
 ```text
 Użyj skilla zrob-moja-aplikacje.
 ```
+
+Przed wdrożeniem `Użyj skilla audyt-bezpieczenstwa.`, a gdy chcesz się uczyć: `Użyj skilla mentor-aplikacji.`
 
 Skille są w `.agents/skills/` (Codex, Antigravity) i `.claude/skills/` (Claude Code), w obu miejscach te same. Automat integracji sprawdza, czy są aktualne.
 
@@ -310,5 +316,5 @@ python/                      FastAPI + Pydantic AI (wersja B)
   tests/  evals/
 setup/integracje.mjs         automat integracji dla Claude Code, Codex i Antigravity
 docs/                        architektura, kontrakt API, integracje
-.agents/skills/, .claude/skills/   skille pawel-protocol i zrob-moja-aplikacje
+.agents/skills/, .claude/skills/   skille pawel-protocol, zrob-moja-aplikacje, audyt-bezpieczenstwa, mentor-aplikacji
 ```

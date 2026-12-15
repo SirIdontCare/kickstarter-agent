@@ -7,7 +7,7 @@ To jest **kompletny agent z kursu**: działająca aplikacja z agentem AI (czat z
 - Po polsku, prostym językiem. Autor nie musi być programistą.
 - Zanim zmienisz więcej niż jeden plik, pokaż krótki plan i poczekaj na akceptację.
 - Na koniec każdej zmiany napisz w 3 punktach: co zmieniłeś, jak to sprawdzić w przeglądarce, jaki był wynik testów.
-- Projektowanie nowego agenta od pomysłu: skill `pawel-protocol`. Przeróbka tej aplikacji na aplikację autora: skill `zrob-moja-aplikacje`.
+- Projektowanie nowego agenta od pomysłu: skill `pawel-protocol`. Przeróbka tej aplikacji na aplikację autora: skill `zrob-moja-aplikacje`. Bezpieczeństwo przed wdrożeniem: skill `audyt-bezpieczenstwa`. Nauka samodzielnych zmian w kodzie: skill `mentor-aplikacji`.
 - Integracje (Supabase, Vercel, GitHub, Context7, Playwright): `docs/INTEGRACJE.md`. Zmiany w bazie albo na Vercel przez MCP pokazuj autorowi przed wykonaniem i czekaj na zgodę.
 
 ## Która wersja jest w użyciu

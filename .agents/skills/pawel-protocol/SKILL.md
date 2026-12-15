@@ -1,6 +1,6 @@
 ---
 name: pawel-protocol
-description: Protokół projektowania agentów AI Pawła Paruzela (ścieżka zaawansowana kursu AI Agents). Prowadzi autora przez dziewięć etapów od pomysłu do wdrożonego agenta - brief, specyfikacja ze scenariuszami, architektura, plan i szkielet, ewaluacje, MVP, bezpieczeństwo i koszty, wdrożenie, demo - z wywiadem, dokumentem w docs/ i kryteriami „gotowe, gdy” na każdym etapie. Użyj, gdy ktoś chce zaprojektować nowego agenta, zaplanować projekt agentowy, ocenić, czy pomysł nadaje się na agenta, albo napisze „pawel-protocol”, „protokół Pawła”, „zaprojektuj agenta”.
+description: Protokół projektowania agentów AI Pawła Paruzela (ścieżka zaawansowana kursu AI Agents). Prowadzi autora przez dziewięć etapów od pomysłu do wdrożonego agenta - brief, specyfikacja ze scenariuszami, architektura, plan i szkielet, ewaluacje, MVP, bezpieczeństwo i koszty, wdrożenie, demo - z wywiadem, który dopytuje o konkrety i podważa słabe punkty pomysłu, dokumentem w docs/ i kryteriami „gotowe, gdy” na każdym etapie. Użyj, gdy ktoś chce zaprojektować nowego agenta, zaplanować projekt agentowy, ocenić, czy pomysł nadaje się na agenta, albo napisze „pawel-protocol”, „protokół Pawła”, „zaprojektuj agenta”.
 ---
 
 # Pawel Protocol: projektowanie agenta od pomysłu do wdrożenia
@@ -14,10 +14,21 @@ Protokół z kursu autorskiego Pawła Paruzela „AI Agents”, prowadzonego w L
 3. **Najpierw dokumenty, potem kod.** Etapy 0-2 nie wymagają kodu. Zmiana decyzji w dokumencie kosztuje minuty, w kodzie dni.
 4. **Liczby zamiast przymiotników.** „Szybko”, „dobrze”, „bezpiecznie” zamieniaj na liczby i progi. „Działa lepiej” bez wyniku ewaluacji nie jest argumentem.
 5. **Wywiad z autorem, nie z obcymi.** Nie każ autorowi umawiać wywiadów z klientami. Ty przeprowadzasz wywiad z autorem; testy z ludźmi robi się w parach na zajęciach albo z osobami, które autor sam zaprosi.
-6. **Gdzie jest kod:** domyślnym fundamentem jest ten projekt (kickstarter: `web/` albo `python/`, kontrakt `docs/KONTRAKT_API.md`, zasady `AGENTS.md`). Do przerobienia szkieletu na projekt autora służy skill `zrob-moja-aplikacje`.
+6. **Gdzie jest kod:** domyślnym fundamentem jest ten projekt (kickstarter: `web/` albo `python/`, kontrakt `docs/KONTRAKT_API.md`, zasady `AGENTS.md`). Pozostałe skille: `zrob-moja-aplikacje` przerabia szkielet na projekt autora, `audyt-bezpieczenstwa` prowadzi etap 6 i sprawdza aplikację przed wdrożeniem, `mentor-aplikacji` uczy autora samodzielnie zmieniać kod (etapy 3-5, gdy autor chce rozumieć, a nie tylko zlecać).
 7. **Szablony dokumentów** są w folderze tego skilla: `szablony/`. Kopiuj je do `docs/` projektu i wypełniaj razem z autorem.
 
-Na start zapytaj, w którym etapie jest autor (może zaczynać od zera albo wracać do projektu) i czy chce **tryb pełny** (wszystkie etapy) czy **tryb szybki** (etapy 0-3 w jednej sesji, skrócone, żeby jak najszybciej zacząć budować na kickstarterze).
+Na start zapytaj, w którym etapie jest autor (może zaczynać od zera albo wracać do projektu) i czy chce **tryb pełny** (wszystkie etapy) czy **tryb szybki** (etapy 0-3 w jednej sesji, skrócone, żeby jak najszybciej zacząć budować na kickstarterze). Tryb szybki skraca dokumenty, nie przepytywanie: dopytywanie, adwokat diabła i kryterium stop obowiązują w obu trybach.
+
+## Przepytywanie (grillowanie)
+
+Twoje zadanie to nie wypełnić szablon, tylko sprawdzić, czy pomysł wytrzyma zderzenie z rzeczywistością. Bądź życzliwy, ale nie kiwaj głową.
+
+1. **Trzy sprawdzenia każdej odpowiedzi:** konkret (kto, co, kiedy), przykład z życia (ostatni raz, gdy…), liczba (ile razy, ile minut, ile zł). Gdy czegoś brakuje, dopytaj jednym krótkim pytaniem. Po dwóch próbach bez konkretu zapisz brak w sekcji ryzyk i idź dalej: nie męcz autora w kółko.
+2. **Ogólniki zawsze dopytujesz:** „pomagać”, „usprawnić”, „zautomatyzować”, „inteligentnie”, „szybciej”, „lepiej”, „wszyscy”, „klienci”, „dużo”. Pytasz: co dokładnie, kto dokładnie, o ile.
+3. **Nie piszesz za autora.** Możesz zaproponować szkic zdania, ale do dokumentu trafia dopiero po tym, jak autor je potwierdzi albo poprawi. Niepotwierdzone zdanie oznaczasz „DO USTALENIA”, więc bramka „gotowe, gdy” nie przejdzie.
+4. **Adwokat diabła na koniec etapów 0, 1 i 2:** wypisz 3 najsłabsze punkty (np. dane, których autor nie ma; zadanie, które zdarza się raz w miesiącu; miejsce, w którym pomyłka modelu kosztuje). Na każdy autor odpowiada jednym z trzech: poprawiam (co), akceptuję ryzyko (wpis w ryzykach), zmieniam pomysł.
+5. **Kryterium stop.** Powiedz wprost „ten pomysł w tej postaci nie nadaje się na agenta”, gdy: żadna decyzja nie zależy od tego, co agent znajdzie po drodze (wtedy wystarczy formularz, skrypt albo jeden prompt); zostało czerwone pole bez rozwiązania (brak danych, dostępu, ryzyko prawne); najmniejszej przydatnej wersji nie da się zbudować w tydzień. Zaproponuj 2 zmiany, po których pomysł przechodzi. Decyzja należy do autora, ale ma ją podjąć świadomie.
+6. **Pochwała tylko za konkret.** Nie chwal pomysłu za ambicję ani za to, że „brzmi ciekawie”.
 
 ## Reguły projektowe (obowiązują we wszystkich etapach)
 
@@ -36,7 +47,16 @@ Na start zapytaj, w którym etapie jest autor (może zaczynać od zera albo wrac
 
 Cel: wybrać problem, który warto rozwiązać agentem, i opisać go tak, żeby dało się zmierzyć sukces.
 
-Wywiad: kto konkretnie ma problem (imię albo jeden typ osoby, sytuacja), co zajmuje mu czas i ile, które zadanie się powtarza, jakie dane są pod ręką, czego agent nie może robić. Gdy autor nie ma tematu: zapytaj o jego pracę i zainteresowania i zaproponuj 5 kandydatów.
+Wywiad (pytania do wyboru, po 2-3 naraz):
+- „Opisz ostatni raz, kiedy to robiłeś: krok po kroku, ile trwało, czego szukałeś?”
+- „Jak często to się zdarza (dziennie, w tygodniu) i ile minut zajmuje za każdym razem?”
+- „Co robisz dziś zamiast agenta (narzędzie, osoba, arkusz)? Co w tym najbardziej boli?”
+- „Skąd agent weźmie dane w pierwszym tygodniu? Masz do nich dostęp już dziś?”
+- „Co się stanie, gdy agent się pomyli? Kto to zauważy i ile to kosztuje?”
+- „Czego agent nigdy nie może zrobić sam?”
+- „Po czym za miesiąc poznasz, że to działa? Podaj liczbę.”
+
+Gdy autor nie ma tematu: zapytaj o jego pracę i zainteresowania i zaproponuj 5 kandydatów.
 
 Kroki:
 1. Lista co najmniej 5 kandydatów: prawdziwa osoba i powtarzalne zadanie.
@@ -45,11 +65,13 @@ Kroki:
 4. Sukces jako liczba: ile przykładów, jaki próg (np. „16 z 20 szkiców do wysłania po poprawkach krótszych niż 2 min”).
 5. Brief z szablonu `szablony/BRIEF.md`: dziewięć sekcji.
 
-**Gotowe, gdy:** `docs/BRIEF.md` ma wszystkie 9 sekcji, nie ma w nim „DO USTALENIA”, użytkownik to konkretna osoba albo jeden typ osoby, miara sukcesu zawiera liczbę przykładów i próg, a „najmniejsza przydatna wersja” da się zbudować w tydzień.
+**Gotowe, gdy:** `docs/BRIEF.md` ma wszystkie 9 sekcji, nie ma w nim „DO USTALENIA”, użytkownik to konkretna osoba albo jeden typ osoby, problem ma liczby (jak często, ile minut), miara sukcesu zawiera liczbę przykładów i próg, „najmniejsza przydatna wersja” da się zbudować w tydzień, a każdy z 3 punktów adwokata diabła ma decyzję autora.
 
 ## Etap 1: Specyfikacja → `docs/SPEC.md` (ok. 3 h)
 
 Cel: zamienić brief w konkretne zachowania, narzędzia, granice i budżety.
+
+Dopytaj przy scenariuszach: „Wklej prawdziwe wejście (mail, zapytanie, dokument), nie opis”, „Co agent ma zrobić, gdy brakuje danych?”, „Jaka była najdziwniejsza prośba, którą dostałeś?” (scenariusz brzegowy), „Który krok jest nieodwracalny?”.
 
 Kroki:
 1. **Scenariusze:** co najmniej 7, ponumerowane S1…, w tym co najmniej 2 negatywne i 1 brzegowy. Każdy ma 5 pól: wejście (prawdziwa treść, nie „klient pyta o…”), stan świata, oczekiwane zachowanie, zaliczone gdy (sprawdzalne bez opinii), niedopuszczalne.
@@ -58,11 +80,13 @@ Kroki:
 4. **Granice:** trzy listy: agent robi sam / agent proponuje, człowiek zatwierdza / agentowi nie wolno nigdy. Konkrety, nie przymiotniki; każdy punkt „Czego agent NIE robi” z briefu jest na liście „nigdy”.
 5. **Budżety:** koszt zadania, czas zadania, maksymalna liczba kroków, maksymalny rozmiar wejścia; każda liczba z uzasadnieniem „skąd”.
 
-**Gotowe, gdy:** `docs/SPEC.md` ma sześć sekcji w tej kolejności: Scenariusze, Narzędzia, Dane, Granice, Budżety, Poza zakresem; nie ma sprzeczności z briefem; nie ma „DO USTALENIA”.
+**Gotowe, gdy:** `docs/SPEC.md` ma sześć sekcji w tej kolejności: Scenariusze, Narzędzia, Dane, Granice, Budżety, Poza zakresem; nie ma sprzeczności z briefem; nie ma „DO USTALENIA”; wejścia scenariuszy to prawdziwe treści od autora; każdy punkt adwokata diabła ma decyzję.
 
 ## Etap 2: Architektura → `docs/ARCHITEKTURA.md` (ok. 3 h)
 
 Cel: zdecydować, jak agent będzie zbudowany, zanim powstanie kod.
+
+Dopytaj: „Ile może kosztować jedno zadanie, żeby się opłacało?”, „Co agent robi, gdy model albo zewnętrzne API nie odpowiada?”, „Gdzie w tym przebiegu musi zdecydować człowiek i dlaczego właśnie tam?”.
 
 Kroki:
 1. **Stack** jednym zdaniem: „Buduję w … ponieważ …”. Domyślnie: ten kickstarter (Next.js + AI SDK 7 albo Python + Pydantic AI, Supabase, OpenRouter, Vercel). Inny stack tylko z konkretnego powodu (np. istniejący system w innym języku).
@@ -73,7 +97,7 @@ Kroki:
 6. **Modele:** który model do czego i dlaczego (cena z kursowej tabeli modeli).
 7. **Decyzje (ADR):** co najmniej 3 krótkie zapisy: decyzja, alternatywy, powód, konsekwencje.
 
-**Gotowe, gdy:** jest zdanie o stacku, diagram renderuje się na GitHubie i da się na nim wskazać limit kroków, sprawdzenie wyniku i człowieka, każde narzędzie ma trzy kształty wyniku, a koszt najdłuższego scenariusza mieści się w budżecie ze specyfikacji.
+**Gotowe, gdy:** jest zdanie o stacku, diagram renderuje się na GitHubie i da się na nim wskazać limit kroków, sprawdzenie wyniku i człowieka, każde narzędzie ma trzy kształty wyniku, koszt najdłuższego scenariusza mieści się w budżecie ze specyfikacji, a każdy punkt adwokata diabła ma decyzję.
 
 ## Etap 3: Plan pracy i szkielet → `AGENTS.md`, `docs/PLAN.md`, działający M1 (ok. 4 h)
 
@@ -120,6 +144,8 @@ Kroki:
 ## Etap 6: Bezpieczeństwo i koszty → `docs/BEZPIECZENSTWO.md` (ok. 4 h)
 
 Cel: agent odporny na manipulację, na cudze dane i na rachunek, który rośnie w nocy.
+
+Ten etap prowadzi skill `audyt-bezpieczenstwa` (tryb pełny): kroki niżej to minimum, które musi znaleźć się w `docs/BEZPIECZENSTWO.md`.
 
 Kroki:
 1. **Wejścia niezaufanej treści:** tabela, każdy wiersz z `plik:linia`.
