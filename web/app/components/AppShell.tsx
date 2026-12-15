@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { APP_NAME } from "@/agent/config";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import ThemeToggle from "./ThemeToggle";
@@ -26,6 +27,9 @@ const ADMIN_LINKS = [
 
 export default function AppShell({ email, isAdmin, children }: { email: string; isAdmin: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
+  // Na telefonie menu jest zwinięte pod jednym przyciskiem (na komputerze widać je zawsze).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const current = [...LINKS, ...ADMIN_LINKS].find(({ href }) => pathname.startsWith(href))?.label ?? "Menu";
 
   async function logout() {
     await supabaseBrowser()
@@ -35,30 +39,49 @@ export default function AppShell({ email, isAdmin, children }: { email: string; 
   }
 
   const link = ({ href, label }: { href: string; label: string }) => (
-    <Link key={href} href={href} className={`nav-link${pathname.startsWith(href) ? " active" : ""}`}>
+    <Link
+      key={href}
+      href={href}
+      className={`nav-link${pathname.startsWith(href) ? " active" : ""}`}
+      onClick={() => setMenuOpen(false)}
+    >
       {label}
     </Link>
   );
 
   return (
     <div className="shell">
-      <header className="topbar">
+      <header className={`topbar${menuOpen ? " open" : ""}`}>
         <Link href="/chat" className="brand">
+          <span className="brand-mark" aria-hidden>
+            {APP_NAME.slice(0, 1)}
+          </span>
           {APP_NAME}
         </Link>
-        <nav className="nav" aria-label="Nawigacja">
-          {LINKS.map(link)}
-          {isAdmin && <span className="nav-sep" aria-hidden />}
-          {isAdmin && ADMIN_LINKS.map(link)}
-        </nav>
-        <div className="account">
-          <span className="small muted" title={email}>
-            {email}
-          </span>
-          <ThemeToggle />
-          <button type="button" className="ghost" onClick={logout}>
-            Wyloguj
-          </button>
+        <button
+          type="button"
+          className="ghost menu-button"
+          aria-expanded={menuOpen}
+          aria-controls="app-menu"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {current} <span aria-hidden>{menuOpen ? "✕" : "☰"}</span>
+        </button>
+        <div className="menu" id="app-menu">
+          <nav className="nav" aria-label="Nawigacja">
+            {LINKS.map(link)}
+            {isAdmin && <span className="nav-sep" aria-hidden />}
+            {isAdmin && ADMIN_LINKS.map(link)}
+          </nav>
+          <div className="account">
+            <span className="small muted" title={email}>
+              {email}
+            </span>
+            <ThemeToggle />
+            <button type="button" className="ghost" onClick={logout}>
+              Wyloguj
+            </button>
+          </div>
         </div>
       </header>
       <div className="shell-content">{children}</div>

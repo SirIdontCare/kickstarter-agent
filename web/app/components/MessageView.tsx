@@ -2,7 +2,8 @@
 
 import { getToolName, isToolUIPart } from "ai";
 import type { AgentUIMessage } from "@/agent/agent";
-import { approvalQuestion, toolLabel } from "@/agent/ui";
+import { approvalQuestion, stepLabel, toolLabel } from "@/agent/ui";
+import Markdown from "./Markdown";
 
 // ============================================================
 // JEDNA WIADOMOŚĆ: tekst, zdjęcia, użycie narzędzi, kroki agenta i źródła.
@@ -26,11 +27,15 @@ export default function MessageView({ message, onApprove, disabled }: Props) {
       {message.parts.map((part, index) => {
         const key = `${message.id}-${index}`;
         if (part.type === "text") {
-          return part.text.trim() ? (
+          if (!part.text.trim()) return null;
+          // Wiadomość osoby pokazujemy dosłownie; odpowiedź agenta z formatowaniem Markdown.
+          return isUser ? (
             <p key={key} className="bubble">
               {part.text}
             </p>
-          ) : null;
+          ) : (
+            <Markdown key={key} text={part.text} />
+          );
         }
         if (part.type === "file" && part.mediaType.startsWith("image/")) {
           // Zdjęcie od użytkownika (vision). W historii zapisanej w bazie zdjęć nie ma.
@@ -70,7 +75,7 @@ export default function MessageView({ message, onApprove, disabled }: Props) {
 
       {/* Lekcja 4: kroki agenta (pętla ReAct), gdy użył więcej niż jednego narzędzia. */}
       {!isUser && toolNames.length > 1 && (
-        <p className="steps muted small">Kroki: {toolNames.map((name, i) => `${i + 1}. ${name}`).join(" → ")}</p>
+        <p className="steps muted small">Kroki: {toolNames.map((name, i) => `${i + 1}. ${stepLabel(name)}`).join(" → ")}</p>
       )}
 
       {/* Lekcja 3: źródła z wyszukiwania w internecie. */}

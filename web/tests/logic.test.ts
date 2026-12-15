@@ -205,3 +205,11 @@ test("baza wiedzy: nieudany embedding też zapisuje zużycie (szacunek)", async 
   assert.equal(rows[0].kind, "embedding");
   assert.ok(Number(rows[0].input_tokens) > 0);
 });
+
+test("kroki pod odpowiedzią: czytelne nazwy narzędzi zamiast nazw z kodu", async () => {
+  const { stepLabel } = await import("@/agent/ui");
+  assert.equal(stepLabel("swieta"), "Dni wolne");
+  assert.equal(stepLabel("pogoda"), "Pogoda");
+  assert.equal(stepLabel("szukaj_w_bazie_wiedzy"), "Baza wiedzy");
+  assert.equal(stepLabel("nowe_narzedzie"), "nowe_narzedzie");
+});

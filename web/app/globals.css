@@ -11,6 +11,8 @@
   --error-soft: #fdecea;
   --ok: #1f7a4d;
   --warn: #b45309;
+  --accent-deep: #1c3fb5; /* ciemniejszy akcent: gradient na dole strony powitalnej */
+  --grid: rgba(28, 31, 38, 0.06); /* siatka w tle strony powitalnej */
   --radius: 12px;
   color-scheme: light;
 }
@@ -27,6 +29,8 @@
   --error-soft: #3a1f1f;
   --ok: #5fd39b;
   --warn: #f6ad55;
+  --accent-deep: #2f4bd0;
+  --grid: rgba(231, 233, 238, 0.05);
   color-scheme: dark;
 }
 
@@ -103,8 +107,10 @@ button.ghost,
 }
 
 .button-link.big {
-  padding: 14px 28px;
-  font-size: 1.1rem;
+  padding: 14px 26px;
+  border-radius: 12px;
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 input,
@@ -202,15 +208,67 @@ textarea {
 
 .login-page {
   min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+  background:
+    radial-gradient(60% 50% at 15% 10%, var(--accent-soft), transparent 70%),
+    radial-gradient(50% 45% at 90% 95%, var(--accent-soft), transparent 70%),
+    var(--bg);
+}
+
+.login-box {
+  width: 100%;
+  max-width: 420px;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 12vh 16px 32px;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
 }
 
 .login-card {
   width: 100%;
-  max-width: 400px;
+  padding: 28px 28px 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.08);
+}
+
+.login-brand {
+  font-size: 1.25rem;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.back-link {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.back-link:hover {
+  color: var(--text);
 }
 
 .login-form {
@@ -233,57 +291,648 @@ textarea {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-weight: 700;
   font-size: 1.1rem;
   color: var(--text);
   text-decoration: none;
 }
 
-/* ---------- landing ---------- */
-
-.landing {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 20px 16px 48px;
+/* Znak aplikacji: pierwsza litera nazwy na kolorze akcentu, jak ikona w karcie przeglądarki (app/icon.tsx). */
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
 }
 
-.landing-top {
+/* ---------- strona powitalna (lekcja 11, app/page.tsx) ---------- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Strona zajmuje całą szerokość (tło od krawędzi do krawędzi), a treść ma najwyżej 1120 px.
+   overflow-x: clip: sekcje wjeżdżające z boku nie poszerzają strony na telefonie. */
+.landing {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  padding: 18px max(24px, calc((100% - 1120px) / 2)) 40px;
+}
+
+/* Tło z głębią: delikatna siatka i dwie plamy koloru akcentu, które powoli dryfują. */
+.lp-backdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 920px;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(75% 65% at 50% 22%, #000 25%, transparent 78%);
+}
+
+.lp-orb {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--accent);
+  filter: blur(70px);
+  animation: lp-drift 16s ease-in-out infinite alternate;
+}
+
+.lp-orb-a {
+  width: 440px;
+  height: 440px;
+  left: 6%;
+  top: 30px;
+  opacity: 0.16;
+}
+
+.lp-orb-b {
+  width: 380px;
+  height: 380px;
+  right: 4%;
+  top: 300px;
+  opacity: 0.12;
+  animation-duration: 21s;
+  animation-direction: alternate-reverse;
+}
+
+.lp-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
 }
 
-.hero {
-  text-align: center;
-  padding: 10vh 0 6vh;
+.landing .button-link {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
-.hero h1 {
-  font-size: 2.6rem;
+.landing .button-link:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
 }
 
-.lead {
-  font-size: 1.2rem;
-  color: var(--muted);
-  max-width: 640px;
-  margin: 12px auto 28px;
+.landing .button-link:active {
+  transform: translateY(0);
 }
 
-.features {
+/* 1. Góra strony */
+.lp-hero {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 56px;
+  align-items: center;
+  padding: 72px 0 24px;
+}
+
+.lp-hero-text > * {
+  animation: lp-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.lp-hero-text > :nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.lp-hero-text > :nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.lp-hero-text > :nth-child(4) {
+  animation-delay: 0.24s;
+}
+
+.lp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.lp-eyebrow::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.lp-hero h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 5.4vw, 4.5rem);
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+}
+
+.lp-accent {
+  display: block;
+  color: var(--accent);
+}
+
+.lp-lead {
+  max-width: 540px;
+  margin: 24px 0 32px;
+  font-size: clamp(1.05rem, 1.5vw, 1.22rem);
+  color: var(--muted);
+}
+
+.lp-cta-row {
+  gap: 12px;
+}
+
+/* Przykład, który pisze się sam (components/TypingExample.tsx) */
+.typing-card {
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 30px 80px rgba(15, 23, 42, 0.14);
+  overflow: hidden;
+  animation: lp-rise 0.9s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.typing-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.typing-bar i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.typing-bar span {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.typing-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 290px;
+  padding: 22px;
+}
+
+.js .typing-card:not(.ready) .typing-body {
+  visibility: hidden;
+}
+
+.typing-q {
+  max-width: 85%;
+}
+
+.typing-a {
+  align-self: flex-start;
+  max-width: 94%;
+}
+
+.typing-tool {
+  align-self: flex-start;
+}
+
+.tool-ok {
+  color: var(--ok);
+}
+
+.tool-wait {
+  color: var(--muted);
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--accent);
+  animation: lp-blink 1s steps(1) infinite;
+}
+
+/* Wspólne dla sekcji */
+.lp-section,
+.lp-contrast {
+  margin-top: 112px;
+}
+
+.lp-h2 {
+  margin: 0 0 28px;
+  font-size: clamp(1.8rem, 3.4vw, 2.6rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-weight: 800;
+}
+
+/* 2. Dziś i z agentem */
+.lp-contrast {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.lp-today,
+.lp-after {
+  padding: 30px;
+  border-radius: 20px;
+  font-size: 1.1rem;
+  line-height: 1.55;
+}
+
+.lp-today p:last-child,
+.lp-after p:last-child {
+  margin: 0;
+}
+
+.lp-today {
+  border: 1px dashed var(--border);
+  background: var(--card);
+  color: var(--muted);
+}
+
+.lp-after {
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--accent-soft);
+}
+
+.lp-tag {
+  margin: 0 0 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lp-after .lp-tag {
+  color: var(--accent);
+}
+
+.lp-arrow {
+  align-self: center;
+  font-size: 2rem;
+  color: var(--accent);
+}
+
+/* 3. Co potrafi: jedna duża karta i dwie mniejsze */
+.lp-bento {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
   gap: 16px;
 }
 
-.features h2 {
-  margin-top: 0;
+.lp-feature {
+  padding: 26px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--card);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
-.example {
-  margin-top: 24px;
+.lp-feature:hover {
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.1);
+}
+
+.lp-feature-big {
+  grid-row: span 2;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  min-height: 300px;
+  background: linear-gradient(160deg, var(--accent-soft), var(--card) 65%);
+}
+
+.lp-num {
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.lp-feature-big .lp-num {
+  margin-bottom: auto;
+  font-size: 4.5rem;
+  line-height: 1;
+}
+
+.lp-feature h3 {
+  margin: 10px 0 8px;
+  font-size: 1.25rem;
+}
+
+.lp-feature-big h3 {
+  font-size: 1.6rem;
+}
+
+.lp-feature p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* 4. Jak to działa: trzy kroki na jednej linii */
+.lp-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-steps::before {
+  content: "";
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 27px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-soft));
+}
+
+.lp-steps li {
+  position: relative;
+}
+
+.lp-step-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--card);
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.lp-steps h3 {
+  margin: 18px 0 6px;
+  font-size: 1.15rem;
+}
+
+.lp-steps p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* 5. Dla kogo: trzy sytuacje w kolumnach */
+.lp-who {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--border);
+}
+
+.lp-who figure {
+  margin: 0;
+  padding: 26px 26px 6px;
+  border-left: 1px solid var(--border);
+}
+
+.lp-who figure:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+
+.lp-who figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.lp-who figcaption::before {
+  content: "";
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.lp-who blockquote {
+  margin: 0;
+  font-size: 1.02rem;
+  color: var(--muted);
+}
+
+/* 6. Pytania */
+.lp-faq {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  gap: 40px;
+  align-items: start;
+}
+
+.lp-faq-list details {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.lp-faq-list details:first-child {
+  border-top: 1px solid var(--border);
+}
+
+.lp-faq-list summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.lp-faq-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.lp-faq-list summary::after {
+  content: "+";
+  font-size: 1.4rem;
+  line-height: 1;
+  color: var(--accent);
+  transition: transform 0.2s ease;
+}
+
+.lp-faq-list details[open] summary::after {
+  transform: rotate(45deg);
+}
+
+.lp-faq-list p {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+/* 7. Dół strony */
+.lp-final {
+  margin-top: 112px;
+  padding: 64px 24px;
+  border-radius: 28px;
+  text-align: center;
+  color: #fff;
+  background:
+    radial-gradient(90% 120% at 12% 0%, color-mix(in srgb, var(--accent) 65%, #fff) 0%, transparent 55%),
+    linear-gradient(135deg, var(--accent), var(--accent-deep));
+}
+
+.lp-final h2 {
+  margin: 0 0 10px;
+  font-size: clamp(1.9rem, 4vw, 3rem);
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+
+.lp-final p {
+  margin: 0 0 28px;
+  opacity: 0.9;
+}
+
+.lp-final-cta {
+  border-color: #fff;
+  background: #fff;
+  color: var(--accent-deep);
+}
+
+.lp-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 48px;
+  padding: 28px 0 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Wejście sekcji przy przewijaniu (components/Reveal.tsx). Tylko przesunięcie i przezroczystość. */
+.js .reveal {
+  opacity: 0;
+  transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.js .reveal-up {
+  transform: translateY(32px);
+}
+
+.js .reveal-left {
+  transform: translateX(-40px);
+}
+
+.js .reveal-right {
+  transform: translateX(40px);
+}
+
+.js .reveal-zoom {
+  transform: scale(0.96);
+}
+
+.js .reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+/* Elementy w sekcji wchodzą po kolei (--i = numer elementu). „translate” nie gryzie się z transform przy najechaniu. */
+.js .reveal:not(.in) :is(.lp-feature, .lp-steps li, .lp-who figure) {
+  opacity: 0;
+}
+
+.js .reveal.in :is(.lp-feature, .lp-steps li, .lp-who figure) {
+  animation: lp-rise 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 120ms + 150ms);
+}
+
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes lp-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(48px, 36px, 0);
+  }
+}
+
+@keyframes lp-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Ograniczone animacje w systemie: wszystko widoczne od razu, bez ruchu. */
+@media (prefers-reduced-motion: reduce) {
+  .lp-orb,
+  .lp-hero-text > *,
+  .typing-card,
+  .caret,
+  .js .reveal.in :is(.lp-feature, .lp-steps li, .lp-who figure) {
+    animation: none;
+  }
+
+  .js .reveal,
+  .js .reveal:not(.in) :is(.lp-feature, .lp-steps li, .lp-who figure) {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .js .typing-card:not(.ready) .typing-body {
+    visibility: visible;
+  }
+
+  .landing .button-link,
+  .lp-feature {
+    transition: none;
+  }
 }
 
 /* ---------- rama aplikacji ---------- */
@@ -302,6 +951,16 @@ textarea {
   background: var(--card);
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
+}
+
+/* Na komputerze menu to zwykły rząd linków; na telefonie zwija się pod przycisk (niżej, @media). */
+.menu {
+  display: contents;
+}
+
+.menu-button,
+.list-toggle {
+  display: none;
 }
 
 .nav {
@@ -383,6 +1042,15 @@ textarea {
   padding: 16px;
   background: var(--card);
   border-right: 1px solid var(--border);
+}
+
+.sidebar-top {
+  display: flex;
+  gap: 8px;
+}
+
+.sidebar-top .primary {
+  flex: 1;
 }
 
 .chat-list {
@@ -497,6 +1165,78 @@ textarea {
   word-break: break-word;
   background: var(--card);
   border: 1px solid var(--border);
+}
+
+/* Odpowiedź agenta w Markdownie (components/Markdown.tsx): akapity, listy, kod, tabele. */
+.bubble.md {
+  white-space: normal;
+}
+
+.bubble.md > :first-child {
+  margin-top: 0;
+}
+
+.bubble.md > :last-child {
+  margin-bottom: 0;
+}
+
+.bubble.md p,
+.bubble.md ul,
+.bubble.md ol,
+.bubble.md pre,
+.bubble.md blockquote,
+.bubble.md .table-wrap {
+  margin: 0 0 10px;
+}
+
+.bubble.md ul,
+.bubble.md ol {
+  padding-left: 22px;
+}
+
+.bubble.md li + li {
+  margin-top: 4px;
+}
+
+.bubble.md h1,
+.bubble.md h2,
+.bubble.md h3 {
+  font-size: 1rem;
+  margin: 14px 0 6px;
+}
+
+.bubble.md code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg);
+}
+
+.bubble.md pre {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  overflow-x: auto;
+}
+
+.bubble.md pre code {
+  padding: 0;
+  background: none;
+}
+
+.bubble.md blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+.bubble.md table {
+  font-size: 0.92rem;
+}
+
+.bubble.md th {
+  background: var(--bg);
 }
 
 .from-user .bubble,
@@ -754,42 +1494,227 @@ td {
   padding: 12px;
 }
 
+/* Siatka i podpisy wykresów w kolorach motywu: w ciemnym motywie siatka nie świeci. */
+.chart .recharts-cartesian-grid line {
+  stroke: var(--border);
+}
+
+.chart .recharts-cartesian-axis-line,
+.chart .recharts-cartesian-axis-tick-line {
+  stroke: var(--border);
+}
+
+.chart .recharts-cartesian-axis-tick-value {
+  fill: var(--muted);
+  font-size: 0.8rem;
+}
+
+.chart .recharts-legend-item-text {
+  font-size: 0.85rem;
+}
+
 /* ---------- telefon ---------- */
 
 @media (max-width: 760px) {
+  /* Rama aplikacji: nazwa i jeden przycisk menu; po kliknięciu linki jeden pod drugim. */
+  .topbar {
+    padding: 10px 14px;
+    gap: 8px;
+  }
+
+  .menu-button {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    margin-left: auto;
+  }
+
+  .menu {
+    display: none;
+  }
+
+  .topbar.open .menu {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    padding-top: 6px;
+  }
+
+  .topbar.open .nav {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+
+  .topbar.open .nav-link {
+    padding: 10px 12px;
+  }
+
+  .topbar.open .nav-sep {
+    width: 100%;
+    height: 1px;
+    margin: 6px 0;
+  }
+
+  .topbar.open .account {
+    justify-content: flex-end;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .topbar.open .account span {
+    display: inline;
+    margin-right: auto;
+  }
+
+  /* Czat: rozmowa wypełnia ekran, lista rozmów zwinięta pod przyciskiem. */
   .chat-layout {
     flex-direction: column;
-    height: auto;
+    height: calc(100dvh - 57px);
   }
 
   .sidebar {
     width: 100%;
+    gap: 8px;
+    padding: 10px 12px;
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
 
+  .list-toggle {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
   .chat-list {
-    max-height: 140px;
+    display: none;
+    max-height: 40vh;
+  }
+
+  .sidebar.open .chat-list {
+    display: flex;
   }
 
   .main {
-    padding: 12px;
-    height: 75vh;
+    padding: 10px 12px;
+    min-height: 0;
   }
 
   .message {
     max-width: 100%;
   }
 
-  .hero {
-    padding: 6vh 0 4vh;
-  }
-
-  .hero h1 {
-    font-size: 2rem;
-  }
-
   .account span {
     display: none;
+  }
+
+  /* Strona powitalna: jedna kolumna, przycisk widać bez przewijania. */
+  .landing {
+    padding: 14px 16px 32px;
+  }
+
+  .lp-top-cta {
+    display: none;
+  }
+
+  .lp-hero {
+    grid-template-columns: 1fr;
+    gap: 36px;
+    padding: 40px 0 8px;
+  }
+
+  .lp-hero h1 {
+    font-size: clamp(2.1rem, 9.4vw, 2.9rem);
+  }
+
+  .lp-lead {
+    margin: 18px 0 24px;
+  }
+
+  .typing-body {
+    min-height: 250px;
+    padding: 18px;
+  }
+
+  .lp-section,
+  .lp-contrast,
+  .lp-final {
+    margin-top: 72px;
+  }
+
+  .lp-contrast {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .lp-arrow {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+
+  .lp-bento {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-feature-big {
+    grid-row: auto;
+    min-height: 220px;
+  }
+
+  .lp-steps {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+
+  .lp-steps::before {
+    left: 27px;
+    right: auto;
+    top: 28px;
+    bottom: 28px;
+    width: 2px;
+    height: auto;
+    background: linear-gradient(180deg, var(--accent), var(--accent-soft));
+  }
+
+  .lp-steps li {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    column-gap: 16px;
+  }
+
+  .lp-step-dot {
+    grid-row: span 2;
+  }
+
+  .lp-steps h3 {
+    margin-top: 4px;
+  }
+
+  .lp-who {
+    grid-template-columns: 1fr;
+  }
+
+  .lp-who figure,
+  .lp-who figure:first-child {
+    padding: 20px 0 14px;
+    border-left: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .lp-faq {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .lp-final {
+    padding: 48px 20px;
+    border-radius: 22px;
+  }
+
+  .lp-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
   }
 }

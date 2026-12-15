@@ -20,9 +20,57 @@ export const APP_FEATURES = [
 /** Przykład na landingu: prawdziwe pytanie i odpowiedź z Twojej aplikacji (bez wywoływania modelu). */
 export const LANDING_EXAMPLE = {
   pytanie: "Ile euro dostanę za 1500 zł?",
+  /** Etykieta narzędzia, którego agent użył (jak w czacie, agent/ui.ts); pusta = bez karty narzędzia. */
+  narzedzie: "💱 Kursy walut",
   odpowiedz:
     "Według średniego kursu NBP z dzisiaj 1 EUR kosztuje 4,27 zł, więc za 1500 zł dostaniesz około 351,29 EUR. " +
     "W kantorze kurs będzie trochę gorszy.",
+};
+
+/**
+ * Teksty strony powitalnej (lekcja 11), sekcja po sekcji. Opisuj tylko to, co naprawdę jest w aplikacji.
+ * Bez wymyślonych opinii klientów, liczb użytkowników, logotypów firm i cen.
+ * Pytanie o limity strona składa sama z RATE_LIMIT_PER_HOUR i DAILY_TOKEN_LIMIT (niżej).
+ */
+export const LANDING = {
+  /** Mały napis nad nagłówkiem: dla kogo jest aplikacja. */
+  etykieta: "Asystent AI dla małej firmy",
+  /** Nagłówek mówi o rezultacie dla odbiorcy, nie o technologii. Druga część jest w kolorze akcentu. */
+  naglowek: "Odpowiadaj klientom szybciej.",
+  naglowekAkcent: "Agent sprawdzi resztę.",
+  problem: {
+    dzis: "Przepisujesz cennik do kolejnego maila, sprawdzasz kurs i pogodę w pięciu kartach, a skrzynkę sortujesz wieczorem.",
+    zAgentem:
+      "Pytasz raz. Odpowiedź przychodzi z Twoich dokumentów i prawdziwych danych, a poczta czeka posortowana, ze szkicami odpowiedzi do sprawdzenia.",
+  },
+  kroki: [
+    { tytul: "Załóż konto", opis: "E-mailem albo przez Google." },
+    { tytul: "Kliknij przykład", opis: "W czacie czeka gotowe pytanie, żeby zobaczyć agenta przy pracy." },
+    { tytul: "Zadaj własne pytanie", opis: "Albo uruchom misję: raport, porównanie firm, triage poczty." },
+  ],
+  dlaKogo: [
+    { kto: "Firma usługowa", sytuacja: "Klienci pytają o ceny i terminy. Agent odpowiada z Twojego cennika i regulaminu i pokazuje źródło." },
+    { kto: "Biuro z pełną skrzynką", sytuacja: "Wklejasz maile, a agent układa je od najpilniejszego i pisze szkice odpowiedzi. Wysyłasz Ty." },
+    { kto: "Wybór dostawcy", sytuacja: "Misja porównuje trzy firmy w tabeli według Twoich kryteriów i podaje źródła." },
+  ],
+  pytania: [
+    {
+      pytanie: "Co dzieje się z moimi danymi?",
+      odpowiedz:
+        "Rozmowy, notatki i profil widzisz tylko Ty: baza danych pilnuje tego przy każdym wierszu. Agent nie zapisze notatki ani faktu o Tobie bez Twojego „Zatwierdź”.",
+    },
+    {
+      pytanie: "Czy agent wysyła maile za mnie?",
+      odpowiedz: "Nie. Triage przygotowuje szkice odpowiedzi, a wysyłasz je sam, po przeczytaniu.",
+    },
+    {
+      pytanie: "Skąd agent bierze odpowiedzi?",
+      odpowiedz:
+        "Z narzędzi z prawdziwymi danymi (kursy NBP, pogoda, dni wolne, Wikipedia, wyszukiwanie w internecie) i z dokumentów w bazie wiedzy. Gdy szuka w internecie, pokazuje źródła.",
+    },
+  ],
+  /** Ostatnia sekcja nad stopką. */
+  zachetaKoniec: "Sprawdź na własnym pytaniu",
 };
 
 /** Pierwsza wiadomość w pustej rozmowie. */

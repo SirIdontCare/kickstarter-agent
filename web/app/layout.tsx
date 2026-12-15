@@ -21,7 +21,9 @@ export const viewport: Viewport = {
 
 // Motyw ustawiamy PRZED pierwszym malowaniem strony, więc nie mignie złym kolorem.
 // Wybór jest w localStorage („motyw”: jasny/ciemny); bez wyboru: ustawienie systemu.
-const THEME_SCRIPT = `(function(){try{var m=localStorage.getItem("motyw");var d=m?m==="ciemny":matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.dataset.theme=d?"dark":"light";}catch(e){}})();`;
+// Klasa "js" mówi CSS-owi, że działa JavaScript: dopiero wtedy sekcje strony powitalnej
+// czekają ukryte na swoją animację (bez JavaScriptu wszystko jest widoczne od razu).
+const THEME_SCRIPT = `(function(){document.documentElement.classList.add("js");try{var m=localStorage.getItem("motyw");var d=m?m==="ciemny":matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.dataset.theme=d?"dark":"light";}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

@@ -18,7 +18,14 @@ type Dashboard = {
 };
 
 const number = (value: number) => value.toLocaleString("pl-PL");
-const usd = (value: number) => `$${value.toFixed(value < 1 ? 4 : 2)}`;
+/** Kwota po polsku: „0,04 USD”; małe kwoty z większą liczbą miejsc, żeby nie wyszło „0,00”. */
+const usd = (value: number) =>
+  `${value.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: value < 1 ? 4 : 2 })} USD`;
+/** "2026-12-09" → "9.12" (oś wykresu) albo "9.12.2026" (podpowiedź i podpisy). */
+const shortDay = (day: string) => `${Number(day.slice(8, 10))}.${Number(day.slice(5, 7))}`;
+const fullDay = (day: string) => `${shortDay(day)}.${day.slice(0, 4)}`;
+// Podpowiedź na wykresie w kolorach motywu (jasny i ciemny).
+const tooltipStyle = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)" };
 
 export default function DashboardView() {
   const [days, setDays] = useState<7 | 30>(7);
@@ -32,7 +39,7 @@ export default function DashboardView() {
       .catch((err) => setError(errorText(err)));
   }, [days]);
 
-  const period = data ? `od ${data.since}, ${data.days} dni` : "";
+  const period = data ? `ostatnie ${data.days} dni (od ${fullDay(data.since)})` : "";
   return (
     <div className="page">
       <div className="row-between">
@@ -50,19 +57,20 @@ export default function DashboardView() {
       {data && (
         <>
           <div className="tiles">
-            <Tile label="Aktywni użytkownicy" value={number(data.tiles.users)} source={`usage_log, ${period}`} />
-            <Tile label="Nowe rozmowy" value={number(data.tiles.chats)} source={`chats, ${period}`} />
+            {/* Źródła liczb dla programisty: users i tokeny z usage_log, rozmowy z chats, koszt z agent/prices.ts. */}
+            <Tile label="Aktywni użytkownicy" value={number(data.tiles.users)} source={`osoby, które korzystały z agenta · ${period}`} />
+            <Tile label="Nowe rozmowy" value={number(data.tiles.chats)} source={period} />
             <Tile
               label="Tokeny"
               value={`${number(data.tiles.inputTokens)} / ${number(data.tiles.outputTokens)}`}
-              source={`wejściowe / wyjściowe, usage_log, ${period}`}
+              source={`wysłane do modelu / odpowiedzi modelu · ${period}`}
             />
             <Tile
               label="Koszt (szacunek)"
               value={data.tiles.costUsd === null ? "brak danych" : usd(data.tiles.costUsd)}
               source={
-                `cennik agent/prices.ts, ${period}` +
-                (data.tiles.unknownCostCalls ? `; bez ceny: ${data.tiles.unknownCostCalls} wywołań` : "")
+                `z cennika modeli · ${period}` +
+                (data.tiles.unknownCostCalls ? ` · bez ceny: ${data.tiles.unknownCostCalls} wywołań` : "")
               }
             />
           </div>
@@ -71,10 +79,15 @@ export default function DashboardView() {
           <div className="chart">
             <ResponsiveContainer width="100%" height={260}>
               <BarChart data={data.series}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="day" tickFormatter={(day: string) => day.slice(5)} />
-                <YAxis />
-                <Tooltip />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="day" tickFormatter={shortDay} />
+                <YAxis tickFormatter={number} width={64} />
+                <Tooltip
+                  contentStyle={tooltipStyle}
+                  labelFormatter={(day) => fullDay(String(day))}
+                  formatter={(value) => number(Number(value))}
+                  cursor={{ fill: "var(--accent-soft)" }}
+                />
                 <Legend />
                 <Bar dataKey="inputTokens" name="wejściowe" stackId="t" fill="#2f5bea" />
                 <Bar dataKey="outputTokens" name="wyjściowe" stackId="t" fill="#8aa4f5" />
@@ -86,10 +99,10 @@ export default function DashboardView() {
           <div className="chart">
             <ResponsiveContainer width="100%" height={240}>
               <LineChart data={data.series}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="day" tickFormatter={(day: string) => day.slice(5)} />
-                <YAxis allowDecimals={false} />
-                <Tooltip />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="day" tickFormatter={shortDay} />
+                <YAxis allowDecimals={false} width={64} />
+                <Tooltip contentStyle={tooltipStyle} labelFormatter={(day) => fullDay(String(day))} />
                 <Legend />
                 <Line type="monotone" dataKey="users" name="aktywni użytkownicy" stroke="#1f7a4d" />
                 <Line type="monotone" dataKey="chats" name="nowe rozmowy" stroke="#b45309" />

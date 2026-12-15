@@ -31,6 +31,11 @@ export function toolLabel(name: string): string {
   return TOOL_LABELS[name] ?? `🔧 ${name}`;
 }
 
+/** Etykieta narzędzia w linii „Kroki: …” pod odpowiedzią: sam tekst, bez ikony („Pogoda”, „Dni wolne”). */
+export function stepLabel(name: string): string {
+  return toolLabel(name).replace(/^[^\p{L}\p{N}]+/u, "").trim() || name;
+}
+
 export function approvalQuestion(name: string): string {
   return APPROVAL_QUESTIONS[name] ?? `Agent chce użyć narzędzia ${name}:`;
 }
