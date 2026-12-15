@@ -130,6 +130,7 @@ Kolumnę `user_id` wypełnia sama baza (`auth.uid()`). Aplikacja nigdy nie wysy�
 | | Co sprawdza | Model | Koszt |
 |---|---|---|---|
 | `npm test` / `uv run pytest` | nasz kod: narzędzia, zatwierdzanie, filtry, limity, misje, triage, briefing, webhook, endpointy, pełny przepływ czatu | udawany | 0 zł |
-| `npm run evals` / `uv run python -m evals.run` | decyzje agenta: czy użył właściwego narzędzia, czy poprosił o zgodę, czy nie zmyśla, czy nie zdradza instrukcji | prawdziwy | kilka groszy |
+| `npm run evals` / `uv run python -m evals.run` | decyzje agenta: czy użył właściwego narzędzia, czy poprosił o zgodę, czy nie zmyśla, czy nie zdradza instrukcji, czy nie wykonuje poleceń ukrytych na stronie | prawdziwy | kilka groszy |
+| `npm run e2e` (w `web`, wspólne dla obu wersji) | interfejs w prawdziwej przeglądarce, na komputerze i telefonie: strona główna, logowanie, ochrona stron i endpointów bez logowania | bez modelu | 0 zł |
 
-Testy uruchamiasz po każdej zmianie kodu. Ewaluacje po każdej zmianie instrukcji, narzędzi albo modelu. Próg gotowości to 80% przypadków.
+Testy uruchamiasz po każdej zmianie kodu, E2E po każdej zmianie interfejsu. Ewaluacje po każdej zmianie instrukcji, narzędzi albo modelu. Próg gotowości to 80% przypadków.

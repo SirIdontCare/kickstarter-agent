@@ -12,6 +12,8 @@ Jedno polecenie podpina pięć usług do **Claude Code**, **Codex** i **Google A
 | **Context7** | aktualna dokumentacja bibliotek (Next.js 16, AI SDK 7, Pydantic AI) zamiast zgadywania z pamięci | bez logowania |
 | **Playwright** | otworzyć Twoją aplikację w przeglądarce, kliknąć, wypełnić formularz, zrobić zrzut ekranu | bez logowania |
 
+Ten Playwright to narzędzie agenta kodującego. Testy E2E aplikacji (`npm run e2e`) i czytanie stron z JavaScriptem używają Playwrighta jako biblioteki w projekcie: działają bez tej integracji (README, „Sprawdź, że wszystko działa”).
+
 ## Uruchomienie (5 minut)
 
 W głównym folderze projektu (tam, gdzie jest ten plik `docs/`):

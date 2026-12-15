@@ -42,7 +42,8 @@ Obie wersje mają te same endpointy (`/api/*`), tę samą bazę i te same narzę
 - klucz OpenRouter od LABA (ten sam co na kursie),
 - konto Supabase i **nowy, pusty projekt** (darmowy plan wystarczy),
 - Claude Code, Codex albo Antigravity,
-- tylko wersja B: [uv](https://docs.astral.sh/uv/) (instaluje Pythona i biblioteki jednym poleceniem).
+- tylko wersja B: [uv](https://docs.astral.sh/uv/) (instaluje Pythona i biblioteki jednym poleceniem),
+- opcjonalnie: przeglądarka Chromium dla Playwright (ok. 150 MB, pobiera się jednym poleceniem w kroku 5). Potrzebna do testów E2E i do czytania stron, które pokazują treść dopiero przez JavaScript.
 
 ## Uruchomienie wersji A (ok. 30 minut)
 
@@ -89,9 +90,9 @@ npm install
 npm run dev
 ```
 
-W Windows PowerShell wpisuj `npm.cmd` zamiast `npm`, jeśli `npm` zgłasza błąd uprawnień.
+W Windows PowerShell wpisuj `npm.cmd` i `npx.cmd` zamiast `npm` i `npx`, jeśli zgłaszają błąd uprawnień.
 
-Otwórz http://localhost:3000. Zobaczysz landing. Kliknij **Załóż konto** (na e-mail z `ADMIN_EMAILS`, żeby widzieć wszystkie strony) i w czacie napisz:
+Otwórz http://localhost:3000. Zobaczysz stronę główną. Kliknij **Zacznij za darmo**, a na stronie logowania **Załóż konto** (na e-mail z `ADMIN_EMAILS`, żeby widzieć wszystkie strony). Potem w czacie napisz:
 
 ```text
 Ile euro dostanę za 1500 zł?
@@ -126,7 +127,7 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Testy E2E otwierają aplikację w prawdziwej przeglądarce, na komputerze i na telefonie: strona główna, logowanie, ochrona stron bez logowania (bez kosztów, bez logowania). Pierwsze polecenie pobiera przeglądarkę raz; ta sama przeglądarka pozwala agentowi czytać strony, które pokazują treść dopiero przez JavaScript. Raport: `npx playwright show-report`.
+Testy E2E otwierają aplikację w prawdziwej przeglądarce, na komputerze i na telefonie: strona główna, logowanie, ochrona stron bez logowania. Nie kosztują nic, nie logują się i działają nawet przed uzupełnieniem `.env.local` (Playwright sam uruchamia aplikację). Pierwsze polecenie pobiera przeglądarkę raz; ta sama przeglądarka pozwala agentowi czytać strony, które pokazują treść dopiero przez JavaScript. Raport: `npx playwright show-report`.
 
 Webhook sprawdzisz przy uruchomionej aplikacji (w drugim terminalu, w folderze `web`):
 
@@ -207,6 +208,8 @@ node setup/integracje.mjs
 
 Automat podpina **Supabase, Vercel, GitHub, Context7 i Playwright** do **Claude Code, Codex i Antigravity** w tym projekcie. Potem możesz napisać do agenta „uruchom supabase/schema.sql w moim projekcie” albo „otwórz aplikację w przeglądarce i sprawdź logowanie”. Logowanie do usług i zasady bezpieczeństwa: [docs/INTEGRACJE.md](docs/INTEGRACJE.md).
 
+Playwright pojawia się w projekcie w dwóch rolach. Tutaj to **narzędzie Twojego agenta kodującego**: klika w aplikację na Twoją prośbę. Osobno Playwright jest **częścią aplikacji**: uruchamia testy E2E (`npm run e2e`) i pozwala agentowi z kursu czytać strony z JavaScriptem. Oba korzystają z tej samej przeglądarki, ale konfiguruje się je niezależnie.
+
 ### Skille
 
 | Skill | Kiedy | Co robi |
@@ -240,8 +243,10 @@ Skille są w `.agents/skills/` (Codex, Antigravity) i `.claude/skills/` (Claude 
 | Kategorie triage | `web/agent/triage.ts` | `python/app/agent/triage.py` |
 | Briefing i zdarzenia webhooka | `web/agent/briefing.ts` | `python/app/agent/briefing.py` |
 | Zwroty prób manipulacji | `web/agent/security.ts` | `python/app/agent/security.py` |
+| Czytanie stron i kwarantanna (ochrona przed ukrytymi poleceniami) | `web/agent/pages.ts`, `web/agent/quarantine.ts` | `python/app/agent/pages.py`, `python/app/agent/quarantine.py` |
 | Tabela z Twoimi danymi | `supabase/schema.sql` + `web/lib/notes-db.ts` | `supabase/schema.sql` + `python/app/notes_db.py` |
 | Ewaluacje | `web/evals/cases.ts` | `python/evals/cases.py` |
+| Testy E2E (przeglądarka) | `web/e2e/` | `web/e2e/` (interfejs jest wspólny) |
 
 ## Wdrożenie na Vercel
 
@@ -280,6 +285,9 @@ Backend jest dostępny publicznie, ale bez ważnego tokenu zalogowanej osoby (al
 | `npm run briefing:test`: `401` | `CRON_SECRET` w `web/.env.local` jest pusty albo aplikacja nie została uruchomiona ponownie. |
 | Wersja B: `/api/health` pokazuje `"backend": "web"` | Brakuje `AGENT_API_URL` w `web/.env.local` albo frontend nie został uruchomiony ponownie. |
 | Wersja B: błąd 500 „Brak SUPABASE_URL…” | Uzupełnij `python/.env` i uruchom backend ponownie. |
+| `npm run e2e`: „Executable doesn't exist” | Pobierz przeglądarkę: `npx playwright install chromium`. Bez pobierania możesz użyć Chrome z komputera: `E2E_CHANNEL=chrome` (PowerShell: `$env:E2E_CHANNEL="chrome"; npm run e2e`). |
+| Czytanie strony: „nie ma tekstu (… JavaScript)” | Strona pokazuje treść skryptami. Pobierz przeglądarkę (`npx playwright install chromium`, w wersji B `uv sync --extra przegladarka` i `uv run playwright install chromium`) i uruchom aplikację ponownie. Na Vercel przeglądarki nie ma. |
+| Czytanie strony: „nie pozwala automatom na odczyt (błąd 403)” | Ta strona blokuje programy. To decyzja strony, nie błąd aplikacji: poszukaj tej informacji gdzie indziej. |
 
 Przy każdym problemie możesz też napisać do agenta kodującego: „Uruchom testy i powiedz, co nie działa”. Zasady pracy w tym projekcie znajdzie w [AGENTS.md](AGENTS.md).
 
@@ -294,7 +302,8 @@ web/                         Next.js: interfejs + agent w TypeScript (wersja A)
   proxy.ts                   sesja, przekierowanie na /login, w wersji B przekazanie /api/* do Pythona
   vercel.json                cron porannego briefingu
   scripts/                   próbne wywołania crona i webhooka
-  tests/  evals/
+  tests/  evals/             testy na udawanym modelu i ewaluacje
+  e2e/  playwright.config.ts testy E2E w przeglądarce (Playwright)
 python/                      FastAPI + Pydantic AI (wersja B)
   app/agent/                 ← tu zmieniasz agenta w wersji B
   app/routes/                te same endpointy /api/* co web/app/api

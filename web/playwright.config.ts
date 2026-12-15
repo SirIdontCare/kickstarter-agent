@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // TESTY E2E (Playwright): prawdziwa przeglądarka otwiera aplikację i klika jak człowiek.
 // Uruchom: npm run e2e  (pierwszy raz: npx playwright install chromium).
 // Playwright sam uruchamia aplikację (npm run dev na porcie 3210) albo używa już działającej.
-// Potrzebny web/.env.local jak do npm run dev. Testy nie logują się i nie pytają modelu: 0 zł.
+// Działa też bez web/.env.local (testy nie logują się i nie pytają modelu: 0 zł).
 // Raport po testach: npx playwright show-report.
 // Bez Chromium z Playwright: E2E_CHANNEL=chrome (albo msedge) użyje przeglądarki z komputera.
 // ============================================================
