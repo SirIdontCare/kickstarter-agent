@@ -3,6 +3,8 @@ import { createAgent } from "@/agent/agent";
 import { instructionsFor } from "@/agent/instructions";
 import type { AgentDeps, Profile } from "@/agent/tools";
 import { openRouterImages } from "./images";
+import { isAdminEmail } from "./admin";
+import { knowledgeReader } from "./knowledge";
 import { supabaseKnowledge } from "./knowledge-search";
 import { supabaseNotes } from "./notes-db";
 import { quarantinedPages } from "./page-reader";
@@ -11,14 +13,15 @@ import type { Auth } from "./supabase-server";
 
 // ============================================================
 // AGENT ZALOGOWANEJ OSOBY: narzędzia pracują na jej danych (klient z RLS),
-// a do instrukcji dołączamy jej profil (lekcja 5).
+// a do instrukcji dołączamy jej profil (lekcja 5). Administrator szuka w bazie wiedzy
+// także w dokumentach wewnętrznych (lib/knowledge.ts: knowledgeReader).
 // ============================================================
 
 export function userDeps(auth: Auth): AgentDeps {
   return {
     notes: supabaseNotes(auth.db),
     profile: supabaseProfile(auth.db),
-    knowledge: supabaseKnowledge(auth.db),
+    knowledge: supabaseKnowledge(auth.db, undefined, knowledgeReader(auth.db, isAdminEmail(auth.email))),
     images: openRouterImages(auth.db),
     pages: quarantinedPages(auth.db),
     now: () => new Date(),

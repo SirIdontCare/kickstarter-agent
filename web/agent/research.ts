@@ -1,6 +1,7 @@
 import { NoObjectGeneratedError, Output, generateText, isStepCount, type LanguageModel } from "ai";
 import type { z } from "zod";
 import { chatModel, webSearchTool } from "./model";
+import { searchBudgetSpent } from "./search-budget";
 
 // ============================================================
 // BADANIE W INTERNECIE W DWÓCH KROKACH (misje, lekcja 8).
@@ -79,6 +80,8 @@ export function webResearcher(model: LanguageModel = chatModel()): Researcher {
         instructions: RESEARCH_INSTRUCTIONS,
         prompt: zadanie,
         tools: { wyszukiwanie: webSearchTool() },
+        // Limit wyszukań na całą misję: po jego wyczerpaniu model pisze notatki z tego, co już znalazł.
+        prepareStep: ({ steps }) => (searchBudgetSpent(steps) ? { activeTools: [] } : undefined),
         stopWhen: isStepCount(3),
         onStepEnd: (step) => addInto(spent, step.usage),
       });

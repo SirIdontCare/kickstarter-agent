@@ -407,3 +407,47 @@ def test_transcript_bierze_tylko_tekst() -> None:
         ]
     )
     assert transcript == "Użytkownik: Cześć\n\nAsystent: Dzień dobry"
+
+
+# ---------- Limit wyszukań w internecie na jedną odpowiedź ----------
+
+
+def test_licznik_wyszukan_liczy_tylko_to_uruchomienie() -> None:
+    from pydantic_ai import ModelResponse as Response, TextPart as Text
+
+    from app.agent.research import searches_used
+
+    def searched(count: int, run_id: str) -> Response:
+        response = Response(parts=[Text("ok")], provider_details={"server_tool_use": {"web_search_requests": count}})
+        response.run_id = run_id
+        return response
+
+    messages = [searched(5, "stara-rozmowa"), searched(1, "teraz"), searched(2, "teraz")]
+    assert searches_used(messages, "teraz") == 3
+    assert searches_used([Response(parts=[Text("bez wyszukiwania")])]) == 0
+
+
+async def test_po_limicie_wyszukan_agent_pracuje_dalej_bez_wyszukiwarki() -> None:
+    from dataclasses import replace
+
+    from pydantic_ai import ModelResponse as Response, TextPart as Text, ToolCallPart as Call
+
+    from app.agent.config import MAX_WEB_SEARCHES_PER_REPLY
+
+    offered: list[int] = []
+
+    def respond(messages: list[Any], info: AgentInfo) -> Response:
+        offered.append(len(info.model_request_parameters.native_tools))
+        if len(offered) == 1:
+            # Krok 1: model wyszukał tyle razy, ile wynosi limit, i woła zwykłe narzędzie.
+            return Response(
+                parts=[Call("czas", {}, tool_call_id="c1")],
+                provider_details={"server_tool_use": {"web_search_requests": MAX_WEB_SEARCHES_PER_REPLY}},
+            )
+        return Response(parts=[Text("Gotowe.")])
+
+    deps = replace(memory_deps(), web_search=True)
+    with agent.override(model=FunctionModel(respond)):
+        result = await agent.run("Poszukaj i powiedz, która godzina", deps=deps, usage_limits=USAGE_LIMITS)
+    assert result.output == "Gotowe."
+    assert offered == [1, 0]  # w kroku 1 wyszukiwarka jest, po limicie już nie

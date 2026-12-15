@@ -286,6 +286,20 @@ textarea {
   font-size: 0.9rem;
 }
 
+.form label.check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.form label.check input {
+  margin-top: 3px;
+}
+
+.doc-list .badge {
+  margin-left: 8px;
+}
+
 .login-form .tabs button {
   flex: 1;
 }

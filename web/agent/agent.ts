@@ -8,6 +8,7 @@ import {
 import { MAX_STEPS, MAX_TOKENS_PER_REPLY } from "./config";
 import { INSTRUCTIONS } from "./instructions";
 import { chatModel } from "./model";
+import { searchBudgetSpent } from "./search-budget";
 import { TOOL_APPROVAL, createTools, type AgentDeps } from "./tools";
 
 // ============================================================
@@ -48,8 +49,12 @@ export function createAgent(deps: AgentDeps, options: AgentOptions = {}) {
     tools,
     toolApproval: TOOL_APPROVAL,
     // Ostatni krok bez narzędzi: odpowiedź zawsze kończy się tekstem, a nie samą kartą narzędzia.
-    prepareStep: ({ stepNumber, steps }) =>
-      mustAnswerNow(stepNumber, steps) ? { activeTools: lastStepTools, toolChoice: "none" } : undefined,
+    // Po wyczerpaniu limitu wyszukań (MAX_WEB_SEARCHES_PER_REPLY) agent pracuje dalej bez wyszukiwarki.
+    prepareStep: ({ stepNumber, steps }) => {
+      if (mustAnswerNow(stepNumber, steps)) return { activeTools: lastStepTools, toolChoice: "none" };
+      if (searchBudgetSpent(steps)) return { activeTools: lastStepTools };
+      return undefined;
+    },
     // Bezpiecznik: najwyżej MAX_STEPS kroków (gdyby model mimo wszystko zawołał narzędzie).
     stopWhen: isStepCount(MAX_STEPS),
   });

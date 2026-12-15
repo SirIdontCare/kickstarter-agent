@@ -33,7 +33,7 @@ from pydantic_ai.models.openrouter import OpenRouterModel
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from app import auth, main
-from app.agent.config import MODEL_ID
+from app.agent.config import MAX_WEB_SEARCHES_PER_REPLY, MODEL_ID
 from app.agent.missions import (
     MISSIONS,
     Comparison,
@@ -362,7 +362,10 @@ async def test_researcher_na_odpowiedzi_w_formacie_openrouter() -> None:
         result = await web_researcher(model)("Zbierz informacje o kawie")
 
     tools = requests[0]["tools"]
-    assert {"type": "openrouter:web_search", "parameters": {"search_context_size": "medium", "engine": "auto", "max_results": 5}} in tools
+    assert {
+        "type": "openrouter:web_search",
+        "parameters": {"search_context_size": "medium", "max_uses": MAX_WEB_SEARCHES_PER_REPLY, "engine": "auto", "max_results": 5},
+    } in tools
     assert [s.model_dump() for s in result.zrodla] == [{"nr": 1, "tytul": "Raport o kawie", "url": "https://kawa.pl/raport"}]
     assert result.notatki.startswith("Kawa kosztuje 15 zł")
     assert result.usage.input_tokens == 100 and result.usage.output_tokens == 20
@@ -391,6 +394,7 @@ async def test_researcher_szuka_przez_openrouter_i_zbiera_zrodla() -> None:
     tools = seen[0].model_request_parameters.native_tools
     assert len(tools) == 1 and isinstance(tools[0], WebSearchTool)
     assert tools[0].provider_settings == {"openrouter": {"engine": "auto", "max_results": 5}}
+    assert tools[0].max_uses == MAX_WEB_SEARCHES_PER_REPLY  # limit wyszukań w jednym wywołaniu modelu
     assert "Jesteś researcherem" in (seen[0].instructions or "")
 
 

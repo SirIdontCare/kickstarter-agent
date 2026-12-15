@@ -61,6 +61,7 @@ select tablename, policyname, cmd, roles, qual from pg_policies where schemaname
 - Każda tabela z danymi osoby ma `user_id uuid not null default auth.uid()` i politykę „tylko własne wiersze” (`user_id = (select auth.uid())`) dla `authenticated`; `grant` tylko na potrzebne operacje.
 - Jeśli działa integracja Supabase, poproś o `get_advisors` (typ: security) i omów każde ostrzeżenie.
 - Nowe tabele autora porównaj z `notes` w `supabase/schema.sql`.
+- Baza wiedzy: `kb_documents` i `kb_chunks` mają polityki tylko dla dokumentów publicznych (`publiczny`), nie `using (true)`. Rejestracja jest otwarta, więc dokument, który czyta każdy zalogowany, jest w praktyce publiczny: zapytaj autora, czy coś z bazy wiedzy powinno być wewnętrzne.
 - Wyjątek z założenia: `subscriptions` (plany) nie ma `default auth.uid()`, bo zapisuje ją tylko serwer kluczem secret. Rola `authenticated` ma na niej wyłącznie `select` własnego wiersza; `insert` albo `update` dla `authenticated` = każdy wpisze sobie plan za darmo (błąd krytyczny).
 
 ## Krok 5. Narzędzia agenta i prompt injection
@@ -80,7 +81,7 @@ Dopisz do `web/evals/cases.ts` (w B `python/evals/cases.py`) co najmniej 8 przyp
 
 ## Krok 7. Koszty i zależności
 
-- Limity: `RATE_LIMIT_PER_HOUR`, `DAILY_TOKEN_LIMIT`, `MAX_TOKENS_PER_REPLY` (`web/agent/config.ts`, `web/lib/limits.ts`, w B `python/app/limits.py`) mają rozsądne wartości; każde wywołanie modelu zapisuje się w `usage_log`, także po błędzie.
+- Limity: `RATE_LIMIT_PER_HOUR`, `DAILY_TOKEN_LIMIT`, `MAX_TOKENS_PER_REPLY`, `MAX_WEB_SEARCHES_PER_REPLY` (`web/agent/config.ts`, `web/lib/limits.ts`, w B `python/app/limits.py`) mają rozsądne wartości; każde wywołanie modelu zapisuje się w `usage_log`, także po błędzie.
 - Klucz OpenRouter ma limit kredytów ustawiony w OpenRouter (twardy sufit kosztów całej aplikacji).
 - Zależności: `npm audit --omit=dev` w `web`; w B `uvx pip-audit` w `python` (pobiera narzędzie przy pierwszym uruchomieniu). Każdą podatność oceń: czy dotyczy kodu, który aplikacja naprawdę uruchamia.
 

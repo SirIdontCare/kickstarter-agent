@@ -70,7 +70,7 @@ from ..auth import UserDb
 from ..billing import PaidAccess
 from ..chats import delete_chat, get_chat, is_chat_id, list_chats, save_chat
 from ..errors import ApiError
-from ..knowledge import SupabaseKnowledge
+from ..knowledge import KnowledgeReader, SupabaseKnowledge
 from ..limits import enforce_limits, estimate_tokens, record_usage
 from ..messages import UIMessageDict, last_user_index, strip_heavy_parts
 from ..notes_db import SupabaseNotes
@@ -492,12 +492,13 @@ def captured_run_messages() -> Iterator[list[ModelMessage]]:
 # ---------- 3. Agent zalogowanej osoby (web/lib/user-agent.ts) ----------
 
 
-def user_deps(db: AsyncPostgrestClient) -> AgentDeps:
-    """Narzędzia pracują na danych tej osoby: jej klient bazy, więc RLS oddaje tylko jej wiersze."""
+def user_deps(db: AsyncPostgrestClient, knowledge_db: AsyncPostgrestClient | None = None) -> AgentDeps:
+    """Narzędzia pracują na danych tej osoby: jej klient bazy, więc RLS oddaje tylko jej wiersze.
+    knowledge_db: kto szuka w bazie wiedzy (KnowledgeReader: administrator widzi też dokumenty wewnętrzne)."""
     return AgentDeps(
         notes=SupabaseNotes(db),
         profile=SupabaseProfile(db),
-        knowledge=SupabaseKnowledge(db),
+        knowledge=SupabaseKnowledge(db, knowledge_db),
         images=OpenRouterImages(db),
         pages=quarantined_pages(db),
         now=now_utc,
@@ -518,7 +519,7 @@ async def load_profile(deps: AgentDeps) -> Profile | None:
 
 
 @router.post("/api/chat")
-async def chat(request: Request, db: UserDb, _paid: PaidAccess) -> Response:
+async def chat(request: Request, db: UserDb, _paid: PaidAccess, knowledge_db: KnowledgeReader) -> Response:
     # 1. Kto pyta, sprawdziła już zależność UserDb (401 bez ważnego tokenu), a PaidAccess:
     #    czy ma aktywny plan (402; tylko gdy włączono moduł płatności, app/billing.py).
     if not is_model_configured():
@@ -544,7 +545,7 @@ async def chat(request: Request, db: UserDb, _paid: PaidAccess) -> Response:
 
     # 4. Agent tej osoby: jej notatki, profil i baza wiedzy (RLS), profil w instrukcjach,
     #    filtr wyjścia w odpowiedzi. Pydantic AI dolicza tokeny do `usage` na bieżąco.
-    deps = user_deps(db)
+    deps = user_deps(db, knowledge_db)
     profile = await load_profile(deps)
     output_filter = OutputFilter()
     adapter = ChatAdapter(

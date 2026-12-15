@@ -156,7 +156,7 @@ async def test_przerwana_odpowiedz_i_tak_zapisuje_zuzycie(api: Any) -> None:
 
     request = Request({"type": "http", "method": "POST", "path": "/api/chat", "headers": [(b"content-type", b"application/json")], "query_string": b""}, receive)
     with agent.override(model=TestModel(call_tools=[], custom_output_text="długa odpowiedź " * 50)):
-        response = await chat_routes.chat(request, db=object(), _paid=None)  # type: ignore[arg-type]
+        response = await chat_routes.chat(request, db=object(), _paid=None, knowledge_db=object())  # type: ignore[arg-type]
         iterator = response.body_iterator
         while "długa" not in str(await iterator.__anext__()):  # przeglądarka odebrała pierwszy tekst...
             pass
@@ -364,11 +364,14 @@ def kb(api: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     async def fake_list(_db: object) -> list[dict[str, Any]]:
         return api.documents
 
-    async def fake_import(admin_db: object, title: str, content: str) -> tuple[dict[str, Any], int]:
+    async def fake_import(
+        admin_db: object, title: str, content: str, publiczny: bool = True
+    ) -> tuple[dict[str, Any], int]:
         if api.import_error:
             raise api.import_error
         api.imported.append((admin_db, title, content))
-        return {"id": 7, "title": title, "chunkCount": 3, "createdAt": "2026-11-30T15:00:00.000Z"}, 42
+        api.publiczny = publiczny
+        return {"id": 7, "title": title, "chunkCount": 3, "publiczny": publiczny, "createdAt": "2026-11-30T15:00:00.000Z"}, 42
 
     async def fake_delete(admin_db: object, document_id: int) -> None:
         api.deleted.append((admin_db, document_id))
@@ -432,9 +435,41 @@ def test_dodawanie_sprawdza_tytul_i_tresc(kb: Any) -> None:
 def test_dodanie_dokumentu_kluczem_secret_i_zuzycie_embeddingow(kb: Any) -> None:
     response = kb.client.post("/api/knowledge", json={"title": " Cennik ", "content": " Pakiet Start: 990 zł. "})
     assert response.status_code == 200
-    assert response.json() == {"id": 7, "title": "Cennik", "chunkCount": 3}
+    assert response.json() == {"id": 7, "title": "Cennik", "chunkCount": 3, "publiczny": True}
     assert kb.imported == [(kb.admin_db, "Cennik", "Pakiet Start: 990 zł.")]
     assert kb.usage == [{"kind": "embedding", "model": EMBEDDING_MODEL_ID, "input_tokens": 42, "output_tokens": 0}]
+
+
+def test_dokument_wewnetrzny_i_zla_wartosc_publiczny(kb: Any) -> None:
+    response = kb.client.post("/api/knowledge", json={"title": "Marże", "content": "Marża 30%.", "publiczny": False})
+    assert response.json()["publiczny"] is False and kb.publiczny is False
+    response = kb.client.post("/api/knowledge", json={"title": "Marże", "content": "Marża 30%.", "publiczny": "nie"})
+    assert response.status_code == 400 and "publiczny" in response.json()["error"]
+
+
+def test_lista_dokumentow_administrator_czyta_kluczem_secret(kb: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Administrator widzi też dokumenty wewnętrzne (klient z kluczem secret), inni tylko publiczne (swój klient)."""
+    readers: list[object] = []
+    admin_reader = object()
+
+    class FakeAdminClient:
+        async def __aenter__(self) -> object:
+            return admin_reader
+
+        async def __aexit__(self, *_exc: object) -> None:
+            return None
+
+    async def fake_list(db: object) -> list[dict[str, Any]]:
+        readers.append(db)
+        return kb.documents
+
+    monkeypatch.setattr(knowledge, "is_admin_db_configured", lambda: True)
+    monkeypatch.setattr(knowledge, "admin_client", FakeAdminClient)
+    monkeypatch.setattr(knowledge_routes, "list_documents", fake_list)
+    kb.client.get("/api/knowledge")
+    monkeypatch.setenv("ADMIN_EMAILS", "szef@example.com")
+    kb.client.get("/api/knowledge")
+    assert readers[0] is admin_reader and readers[1] is not admin_reader
 
 
 def test_nieudany_import_502_z_komunikatem_i_zuzyciem(kb: Any) -> None:
@@ -508,3 +543,37 @@ async def test_wyszukiwanie_w_bazie_wiedzy_zapisuje_zuzycie_takze_po_bledzie(
     with pytest.raises(knowledge.EmbeddingError):
         await knowledge.SupabaseKnowledge(FakeDb()).search("Ile kosztują warsztaty?")  # type: ignore[arg-type]
     assert logged[-1]["kind"] == "embedding" and logged[-1]["input_tokens"] > 0  # szacunek
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_baza_wiedzy_szuka_klient_administratora_a_zuzycie_zapisuje_osoba(
+    anyio_backend: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logged: list[object] = []
+    asked: list[str] = []
+
+    async def fake_log_usage(db: object, **_entry: Any) -> None:
+        logged.append(db)
+
+    class FakeDb:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def rpc(self, _name: str, _params: dict[str, Any]) -> Any:
+            async def execute() -> Any:
+                asked.append(self.name)
+                return SimpleNamespace(data=[])
+
+            return SimpleNamespace(execute=execute)
+
+    async def fake_embed_many(texts: list[str]) -> tuple[list[list[float]], int]:
+        return [[0.0] * 1536 for _ in texts], 3
+
+    monkeypatch.setattr(limits, "log_usage", fake_log_usage)
+    monkeypatch.setattr(knowledge, "embed_many", fake_embed_many)
+    person, admin = FakeDb("osoba"), FakeDb("administrator")
+    await knowledge.SupabaseKnowledge(person, admin).search("Jaka marża?")  # type: ignore[arg-type]
+    await knowledge.SupabaseKnowledge(person).search("Jaka marża?")  # type: ignore[arg-type]
+    assert asked == ["administrator", "osoba"]  # domyślnie szuka sama osoba (tylko publiczne)
+    assert logged == [person, person]  # zużycie zawsze liczy się do limitów osoby

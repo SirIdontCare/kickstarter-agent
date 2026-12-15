@@ -1,7 +1,7 @@
 import { embedMany } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { embeddingModel } from "@/agent/model";
-import { supabaseAdmin } from "./supabase-admin";
+import { isAdminDbConfigured, supabaseAdmin } from "./supabase-admin";
 
 // ============================================================
 // BAZA WIEDZY (lekcja 6, RAG): dokumenty, z których agent bierze odpowiedzi o firmie.
@@ -9,7 +9,9 @@ import { supabaseAdmin } from "./supabase-admin";
 // Embedding to lista 1536 liczb opisująca znaczenie fragmentu. Tworzy ją ten sam model
 // przy zapisie dokumentów i przy pytaniach (agent/model.ts).
 //
-// Czyta i wyszukuje każdy zalogowany (jego klientem, funkcja kb_match w bazie: lib/knowledge-search.ts).
+// Dokument publiczny (cennik, FAQ) czyta i wyszukuje każdy zalogowany: jego klientem, funkcja kb_match
+// w bazie (lib/knowledge-search.ts). Dokument wewnętrzny (publiczny = false) widzi tylko administrator:
+// serwer czyta go kluczem secret po sprawdzeniu ADMIN_EMAILS (knowledgeReader poniżej).
 // Dodaje i usuwa tylko administrator: zapis kluczem secret (lib/supabase-admin.ts).
 // ============================================================
 
@@ -20,7 +22,16 @@ const MAX_CHUNK = 800; // dłuższy akapit dzielimy na granicy zdania
 /** Błąd z komunikatem po polsku, który można pokazać na stronie. */
 export class KnowledgeError extends Error {}
 
-export type KnowledgeDocument = { id: number; title: string; chunkCount: number; createdAt: string };
+export type KnowledgeDocument = { id: number; title: string; chunkCount: number; publiczny: boolean; createdAt: string };
+
+/**
+ * Klient bazy do CZYTANIA bazy wiedzy: administrator dostaje klienta z kluczem secret (widzi też
+ * dokumenty wewnętrzne), każdy inny swój klient (RLS: tylko publiczne). Bez klucza secret
+ * administrator też widzi tylko publiczne. Do zapisu zużycia zawsze używaj klienta osoby.
+ */
+export function knowledgeReader(userDb: SupabaseClient, isAdmin: boolean): SupabaseClient {
+  return isAdmin && isAdminDbConfigured() ? supabaseAdmin() : userDb;
+}
 
 /** Akapit (tekst oddzielony pustą linią) = fragment; akapit dłuższy niż 800 znaków dzielimy na granicy zdania. */
 export function splitIntoChunks(content: string): string[] {
@@ -56,11 +67,17 @@ export function splitIntoChunks(content: string): string[] {
 export async function listDocuments(db: SupabaseClient): Promise<KnowledgeDocument[]> {
   const { data, error } = await db
     .from("kb_documents")
-    .select("id, title, chunk_count, created_at")
+    .select("id, title, chunk_count, publiczny, created_at")
     .order("created_at", { ascending: false })
     .limit(200);
   if (error) throw new Error(error.message);
-  return data.map((row) => ({ id: row.id, title: row.title, chunkCount: row.chunk_count, createdAt: row.created_at }));
+  return data.map((row) => ({
+    id: row.id,
+    title: row.title,
+    chunkCount: row.chunk_count,
+    publiczny: row.publiczny !== false,
+    createdAt: row.created_at,
+  }));
 }
 
 /**
@@ -68,7 +85,11 @@ export async function listDocuments(db: SupabaseClient): Promise<KnowledgeDocume
  * Zwraca dokument i liczbę tokenów zużytych na embeddingi. Gdy coś się nie uda,
  * usuwa niedokończony dokument i zgłasza KnowledgeError z komunikatem po polsku.
  */
-export async function importDocument(title: string, content: string): Promise<{ document: KnowledgeDocument; tokens: number }> {
+export async function importDocument(
+  title: string,
+  content: string,
+  publiczny = true,
+): Promise<{ document: KnowledgeDocument; tokens: number }> {
   const pieces = splitIntoChunks(content);
   if (pieces.length === 0) throw new KnowledgeError("Treść dokumentu jest pusta.");
 
@@ -88,8 +109,8 @@ export async function importDocument(title: string, content: string): Promise<{ 
   const admin = supabaseAdmin();
   const created = await admin
     .from("kb_documents")
-    .insert({ title, chunk_count: pieces.length })
-    .select("id, title, chunk_count, created_at")
+    .insert({ title, chunk_count: pieces.length, publiczny })
+    .select("id, title, chunk_count, publiczny, created_at")
     .single();
   if (created.error) {
     console.error("Nie udało się zapisać dokumentu:", created.error.message);
@@ -115,6 +136,7 @@ export async function importDocument(title: string, content: string): Promise<{ 
       id: created.data.id,
       title: created.data.title,
       chunkCount: created.data.chunk_count,
+      publiczny: created.data.publiczny !== false,
       createdAt: created.data.created_at,
     },
     tokens,

@@ -155,7 +155,7 @@ def api(monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
     monkeypatch.setattr(chat_routes, "save_chat", fake_save_chat)
     monkeypatch.setattr(chat_routes, "get_chat", fake_get_chat)
     monkeypatch.setattr(chat_routes, "log_security_event", fake_log_security_event)
-    monkeypatch.setattr(chat_routes, "user_deps", lambda _db: state.deps)
+    monkeypatch.setattr(chat_routes, "user_deps", lambda _db, _knowledge_db=None: state.deps)
     monkeypatch.setattr(limits, "log_usage", fake_log_usage)
     state.client = TestClient(main.app)
     yield state

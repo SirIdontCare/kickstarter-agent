@@ -109,10 +109,10 @@ Wejście `{ "text": "mail\n---\nmail" }` (najwyżej 10 maili, każdy ≤ 4000 zn
 Kolejność: od priorytetu wysokiego do niskiego, przy równym priorytecie jak w wejściu; błędy na końcu. Szkic nie obiecuje cen, terminów, wpłat ani zwrotów, których nie ma w bazie wiedzy: wstawia `[DO UZUPEŁNIENIA: ...]`. Mail, który nie wymaga odpowiedzi (newsletter, powiadomienie), ma pusty `szkic`: interfejs pokazuje wtedy „Ten mail nie wymaga odpowiedzi” zamiast przycisku kopiowania.
 
 ### `GET /api/knowledge`
-`{ "documents": [{ "id", "title", "chunkCount", "createdAt" }], "canEdit": boolean }`
+`{ "documents": [{ "id", "title", "chunkCount", "publiczny": boolean, "createdAt" }], "canEdit": boolean }`. Zalogowany widzi tylko dokumenty publiczne, administrator także wewnętrzne (`publiczny: false`).
 
 ### `POST /api/knowledge` (admin) · `DELETE /api/knowledge/{id}` (admin)
-Wejście `{ "title" (≤ 200), "content" (≤ 20 000) }` → `{ "id", "title", "chunkCount" }` · `204`.
+Wejście `{ "title" (≤ 200), "content" (≤ 20 000), "publiczny"?: boolean }` → `{ "id", "title", "chunkCount", "publiczny" }` · `204`. `publiczny` domyślnie `true` (widzą wszyscy zalogowani); `false` = dokument wewnętrzny: widzi go i znajduje w czacie tylko administrator, a szkice w triage z niego nie korzystają. Inna wartość niż tak/nie: `400`.
 
 ### `GET /api/billing` (moduł płatności)
 Moduł wyłączony: `{ "enabled": false }`. Włączony:

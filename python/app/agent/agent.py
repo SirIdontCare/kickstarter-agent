@@ -19,8 +19,9 @@ from pydantic_ai.capabilities import AbstractCapability, NativeTool
 from pydantic_ai.native_tools import WebSearchTool
 from pydantic_ai.settings import ModelSettings
 
-from .config import MAX_STEPS, MAX_TOKENS_PER_REPLY, MODEL_ID
+from .config import MAX_STEPS, MAX_TOKENS_PER_REPLY, MAX_WEB_SEARCHES_PER_REPLY, MODEL_ID
 from .instructions import INSTRUCTIONS
+from .research import searches_used
 from .tools import TOOLS, AgentDeps, wyszukiwanie
 
 
@@ -50,8 +51,11 @@ class TextOnLastStep(AbstractCapability[AgentDeps]):
 
 
 def search_unless_last_step(ctx: RunContext[AgentDeps]) -> WebSearchTool | None:
-    """Wyszukiwanie w internecie też nie w ostatnim kroku (każde wyszukanie kosztuje)."""
-    return None if must_answer_now(ctx) else wyszukiwanie(ctx)
+    """Wyszukiwanie w internecie nie w ostatnim kroku i nie po wyczerpaniu limitu wyszukań tej odpowiedzi
+    (MAX_WEB_SEARCHES_PER_REPLY): każde wyszukanie kosztuje. Agent pracuje wtedy dalej bez wyszukiwarki."""
+    if must_answer_now(ctx) or searches_used(ctx.messages, ctx.run_id) >= MAX_WEB_SEARCHES_PER_REPLY:
+        return None
+    return wyszukiwanie(ctx)
 
 
 agent = Agent(

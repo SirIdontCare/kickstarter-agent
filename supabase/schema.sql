@@ -162,8 +162,11 @@ grant select, insert, update, delete on public.profiles to authenticated;
 
 -- ---------- Baza wiedzy (lekcja 6) ----------
 -- Dokumenty firmy/aplikacji, wspólne dla wszystkich zalogowanych osób.
--- Czytać (i wyszukiwać) może każdy zalogowany. Dodaje i usuwa tylko administrator:
--- serwer sprawdza ADMIN_EMAILS i zapisuje kluczem secret (brak polityk zapisu dla użytkowników).
+-- Dokument jest publiczny (cennik, regulamin, FAQ: czyta i wyszukuje każdy zalogowany) albo
+-- wewnętrzny (publiczny = false): widzi go tylko administrator, przez serwer kluczem secret.
+-- Rejestracja jest otwarta, więc wewnętrzne dokumenty nie mogą być widoczne dla zwykłych kont.
+-- Dodaje i usuwa tylko administrator: serwer sprawdza ADMIN_EMAILS i zapisuje kluczem secret
+-- (brak polityk zapisu dla użytkowników).
 -- Embedding: 1536 liczb (model openai/text-embedding-3-small). Przy innym modelu zmień
 -- 1536 w tabeli kb_chunks i w funkcji kb_match.
 
@@ -173,8 +176,12 @@ create table if not exists public.kb_documents (
   id bigint generated always as identity primary key,
   title text not null check (char_length(title) between 1 and 200),
   chunk_count integer not null default 0,
+  publiczny boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+-- Baza z wcześniejszej wersji: dokłada kolumnę (dotychczasowe dokumenty zostają publiczne).
+alter table public.kb_documents add column if not exists publiczny boolean not null default true;
 
 create table if not exists public.kb_chunks (
   id bigint generated always as identity primary key,
@@ -191,18 +198,24 @@ create index if not exists kb_chunks_embedding_idx on public.kb_chunks
 alter table public.kb_documents enable row level security;
 alter table public.kb_chunks enable row level security;
 
+-- Stare polityki („czytają zalogowani”, using (true)) usuwamy: dawały każdemu wszystkie dokumenty.
 drop policy if exists "kb_documents: czytają zalogowani" on public.kb_documents;
-create policy "kb_documents: czytają zalogowani" on public.kb_documents
-  for select to authenticated using (true);
+drop policy if exists "kb_documents: publiczne czytają zalogowani" on public.kb_documents;
+create policy "kb_documents: publiczne czytają zalogowani" on public.kb_documents
+  for select to authenticated using (publiczny);
 
 drop policy if exists "kb_chunks: czytają zalogowani" on public.kb_chunks;
-create policy "kb_chunks: czytają zalogowani" on public.kb_chunks
-  for select to authenticated using (true);
+drop policy if exists "kb_chunks: z publicznych dokumentów" on public.kb_chunks;
+create policy "kb_chunks: z publicznych dokumentów" on public.kb_chunks
+  for select to authenticated
+  using (exists (select 1 from public.kb_documents d where d.id = document_id and d.publiczny));
 
 revoke insert, update, delete on public.kb_documents, public.kb_chunks from anon, authenticated;
 grant select on public.kb_documents, public.kb_chunks to authenticated;
 
 -- Najbliższe znaczeniem fragmenty dla pytania (embedding pytania tym samym modelem).
+-- security invoker: zalogowana osoba dostaje tylko fragmenty publicznych dokumentów (RLS wyżej),
+-- administrator przez serwer kluczem secret także wewnętrzne.
 create or replace function public.kb_match(query_embedding extensions.vector(1536), match_count integer default 3)
 returns table (id bigint, document_id bigint, title text, content text, similarity double precision)
 language sql

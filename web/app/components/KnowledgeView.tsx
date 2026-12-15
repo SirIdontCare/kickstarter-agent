@@ -5,17 +5,19 @@ import { api, errorText } from "@/lib/api-client";
 
 // ============================================================
 // BAZA WIEDZY (lekcja 6): dokumenty, z których agent bierze odpowiedzi o firmie.
-// Widzą je wszyscy zalogowani; dodaje i usuwa tylko administrator (ADMIN_EMAILS).
+// Dokumenty publiczne widzą wszyscy zalogowani, wewnętrzne tylko administrator (ADMIN_EMAILS),
+// który też jako jedyny dodaje i usuwa dokumenty.
 // Dokument dzielimy na akapity, a każdy akapit dostaje embedding.
 // ============================================================
 
-type Doc = { id: number; title: string; chunkCount: number; createdAt: string };
+type Doc = { id: number; title: string; chunkCount: number; publiczny: boolean; createdAt: string };
 
 export default function KnowledgeView() {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [canEdit, setCanEdit] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [publiczny, setPubliczny] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -40,11 +42,12 @@ export default function KnowledgeView() {
     try {
       const doc = await api<{ title: string; chunkCount: number }>("/api/knowledge", {
         method: "POST",
-        body: JSON.stringify({ title, content }),
+        body: JSON.stringify({ title, content, publiczny }),
       });
       setMessage(`Dodano „${doc.title}”: ${doc.chunkCount} fragmentów.`);
       setTitle("");
       setContent("");
+      setPubliczny(true);
       await load();
     } catch (err) {
       setMessage(errorText(err));
@@ -80,6 +83,13 @@ export default function KnowledgeView() {
             Treść (akapity oddzielaj pustą linią, najwyżej 20 000 znaków)
             <textarea rows={10} value={content} onChange={(e) => setContent(e.target.value)} maxLength={20000} required />
           </label>
+          <label className="check">
+            <input type="checkbox" checked={publiczny} onChange={(e) => setPubliczny(e.target.checked)} />
+            <span>
+              Widoczny dla wszystkich zalogowanych (cennik, regulamin, FAQ).{" "}
+              <span className="muted">Odznacz dla dokumentów wewnętrznych: zobaczy je tylko administrator.</span>
+            </span>
+          </label>
           <button type="submit" className="primary" disabled={busy}>
             {busy ? "Dodaję…" : "Dodaj do bazy wiedzy"}
           </button>
@@ -96,6 +106,7 @@ export default function KnowledgeView() {
           <li key={doc.id} className="card row-between">
             <span>
               <strong>{doc.title}</strong>
+              {!doc.publiczny && <span className="badge">wewnętrzny</span>}
               <span className="small muted">
                 {" "}
                 · {doc.chunkCount} fragmentów · {new Date(doc.createdAt).toLocaleDateString("pl-PL")}

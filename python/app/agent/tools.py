@@ -22,7 +22,7 @@ from pydantic_ai import RunContext, Tool, ToolReturn
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.native_tools import WebSearchTool
 
-from .config import MAX_IMAGES_PER_REPLY, MAX_PROFILE_FACTS, MAX_STEPS, MODEL_ID
+from .config import MAX_IMAGES_PER_REPLY, MAX_PROFILE_FACTS, MAX_STEPS, MAX_WEB_SEARCHES_PER_REPLY, MODEL_ID
 from .images import ImageGenerator, ImageResult
 from .instructions import INSTRUCTIONS
 from .quarantine import PageReader, wyciag_dla_modelu
@@ -349,7 +349,9 @@ async def diagnostyka(ctx: RunContext[AgentDeps]) -> dict[str, Any]:
 
 # ---------- Lekcja 3: wyszukiwanie w internecie (wykonuje OpenRouter) ----------
 
-WEB_SEARCH = WebSearchTool(provider_settings={"openrouter": {"engine": "auto", "max_results": 5}})
+WEB_SEARCH = WebSearchTool(
+    max_uses=MAX_WEB_SEARCHES_PER_REPLY, provider_settings={"openrouter": {"engine": "auto", "max_results": 5}}
+)
 """Wyszukiwanie wykonuje OpenRouter. Do nas wracają źródła (adresy stron), na których model oparł
 odpowiedź; czat pokazuje je jako listę linków. Każde wyszukanie kosztuje dodatkowo, poza tokenami."""
 

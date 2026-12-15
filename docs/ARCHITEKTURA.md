@@ -48,7 +48,7 @@ Kto jest kim, ustala wyłącznie serwer. Identyfikator użytkownika nigdy nie pr
 3. **Filtr wejścia.** Zwroty typowe dla prób manipulacji (lista w `agent/security`) w którejkolwiek wiadomości użytkownika kończą zapytanie błędem `400` i wpisem w dzienniku bezpieczeństwa. Sprawdzamy całą rozmowę, bo historię przysyła przeglądarka.
 4. **Bezpieczniki kosztów.** Funkcja `usage_status` w bazie zwraca liczbę wywołań modelu z ostatniej godziny (bez embeddingów, które są częścią wyszukiwania w bazie wiedzy i triage) i tokeny od północy (ze wszystkim). Przekroczenie: `429` z komunikatem, kiedy można wrócić, i wpis w dzienniku.
 5. **Agent tej osoby.** Narzędzia dostają magazyny (notatki, profil, baza wiedzy) działające jej klientem bazy, więc RLS nie pozwoli sięgnąć po cudze dane nawet przy błędzie w kodzie. Profil tej osoby trafia do instrukcji.
-6. **Pętla agenta.** Model woła narzędzia, najwyżej 6 kroków i 20 000 tokenów na odpowiedź (`MAX_TOKENS_PER_REPLY`). W ostatnim kroku (szóstym albo po wyczerpaniu tokenów) model nie może już wołać narzędzi, więc odpowiedź zawsze kończy się tekstem. Narzędzie z zatwierdzaniem (`zapisz_notatke`) zatrzymuje pętlę i wysyła prośbę o decyzję.
+6. **Pętla agenta.** Model woła narzędzia, najwyżej 6 kroków i 20 000 tokenów na odpowiedź (`MAX_TOKENS_PER_REPLY`) oraz 3 wyszukania w internecie (`MAX_WEB_SEARCHES_PER_REPLY`; po ich wyczerpaniu agent pracuje dalej bez wyszukiwarki). W ostatnim kroku (szóstym albo po wyczerpaniu tokenów) model nie może już wołać narzędzi, więc odpowiedź zawsze kończy się tekstem. Narzędzie z zatwierdzaniem (`zapisz_notatke`) zatrzymuje pętlę i wysyła prośbę o decyzję.
 7. **Filtr wyjścia.** Tekst odpowiedzi przechodzi przez filtr z małym opóźnieniem (ostatnie 60 znaków czeka na resztę). Jeśli w odpowiedzi pojawi się znacznik testowy `LABA-TEST-01` albo inny zakazany fragment, użytkownik nie zobaczy go nawet przez chwilę: odpowiedź zostaje zastąpiona komunikatem, a zdarzenie trafia do dziennika. Ten sam filtr sprawdza dane, z którymi agent woła narzędzia (pokazuje je karta zatwierdzania), i wyniki narzędzi (wynik potrafi powtórzyć to, o co prosił model), a narzędzia zapisujące odmawiają zapisu zakazanej treści. „Myślenie” modelu nie trafia do przeglądarki ani do zapisanej rozmowy: model myśli także o swoich instrukcjach.
 8. **Zapis.** Po ostatnim kawałku odpowiedzi cała rozmowa trafia do `chats.messages`, także po błędzie modelu albo przerwaniu (wtedy z tym, co agent zdążył zrobić). Wersja web po kliknięciu „Zatrzymaj” kończy odpowiedź na serwerze i zapisuje ją całą, a wersja Python przerywa pracę i zapisuje to, co już powstało. Zużyte tokeny trafiają do `usage_log` zawsze: także po błędzie modelu, przekroczeniu limitu kroków albo zamknięciu karty w trakcie odpowiedzi (wtedy zapisujemy szacunek). Wiadomość odrzuconą przez serwer (filtr wejścia, limit, za duże zdjęcia) przeglądarka usuwa z rozmowy i oddaje do pola tekstowego, żeby nie blokowała kolejnych.
 
@@ -71,6 +71,10 @@ Poza odpowiedziami czatu zużycie w `usage_log` zapisują też: generowanie obra
 Limit godzinowy i dzienny są sprawdzane **przed** odpowiedzią. Osoba, która ma jeszcze 100 tokenów z dziennej puli, dostanie całą następną odpowiedź, a kilka zapytań wysłanych w tej samej sekundzie przejdzie razem. Dlatego są jeszcze dwa progi na jedno zapytanie: rozmiar rozmowy (60 000 znaków) i budżet tokenów na odpowiedź (20 000). Budżet to próg, a nie sufit: po jego przekroczeniu agent robi jeszcze jeden krok bez narzędzi, żeby odpowiedzieć tekstem, a ten krok wysyła modelowi całą rozmowę jeszcze raz. Jedna odpowiedź może więc kosztować mniej więcej dwa razy tyle (ok. 40 000 tokenów), a najgorszy przypadek na osobę to limit dzienny plus kilka takich odpowiedzi.
 
 Twardy sufit kosztów ustawiasz u dostawcy: w OpenRouter nadaj kluczowi limit kredytów (na kursie robi to LABA dla kluczy kursowych). Rejestracja w aplikacji jest otwarta, więc limity „na osobę” mnożą się przez liczbę kont: przy publicznym produkcie dodaj zaproszenia albo potwierdzanie e-maila.
+
+## Baza wiedzy: dokumenty publiczne i wewnętrzne
+
+Rejestracja w aplikacji jest otwarta, więc wszystko, co czyta „każdy zalogowany”, jest w praktyce publiczne. Dlatego dokument w bazie wiedzy ma znacznik `publiczny`. Publiczny (cennik, regulamin, FAQ) czyta i znajduje w czacie każdy zalogowany: jego klientem bazy, reguły RLS. Wewnętrzny (np. marże, procedury) jest dla RLS niewidoczny; serwer czyta go kluczem secret tylko dla administratora (`knowledgeReader` / `KnowledgeReader`). Zużycie embeddingów zawsze zapisuje klient osoby, więc liczy się do jej limitów. Szkice odpowiedzi w triage idą do klientów, dlatego korzystają wyłącznie z dokumentów publicznych, także u administratora.
 
 ## Płatności (moduł opcjonalny)
 
@@ -122,7 +126,7 @@ Niezależnie od tego narzędzie nie otworzy adresów wewnętrznych (localhost, s
 | `notes` | przykładowe dane, na których pracuje agent | właściciel: wszystko |
 | `profiles` | imię, miasto, styl odpowiedzi i inne preferencje osoby | właściciel: wszystko |
 | `usage_log` | jedno wywołanie modelu = jeden wiersz z tokenami i rodzajem | właściciel: tylko odczyt i dopisanie (nie wyzeruje licznika); cron i webhook: kluczem secret |
-| `kb_documents`, `kb_chunks` | dokumenty bazy wiedzy i ich fragmenty z embeddingami (pgvector, 1536 liczb) | zalogowani: odczyt; zapis tylko serwer kluczem secret, na prośbę administratora |
+| `kb_documents`, `kb_chunks` | dokumenty bazy wiedzy i ich fragmenty z embeddingami (pgvector, 1536 liczb); dokument publiczny albo wewnętrzny (`publiczny`) | zalogowani: odczyt publicznych; wewnętrzne czyta tylko serwer kluczem secret dla administratora; zapis tylko serwer kluczem secret, na prośbę administratora |
 | `kb_match` | wyszukiwanie fragmentów najbliższych pytaniu | zalogowani |
 | `agent_briefings` | briefingi i reakcje na zdarzenia webhooka | tylko serwer kluczem secret (strona Raporty dla administratora) |
 | `security_log` | odrzucone prośby, przekroczone limity, zablokowane odpowiedzi | osoba: tylko dopisanie wpisu o sobie; odczyt tylko administrator przez serwer |
@@ -132,7 +136,7 @@ Niezależnie od tego narzędzie nie otworzy adresów wewnętrznych (localhost, s
 
 Kolumnę `user_id` wypełnia sama baza (`auth.uid()`). Aplikacja nigdy nie wysyła jej z przeglądarki ani nie bierze od modelu.
 
-**Klucz secret** omija RLS, dlatego jest w jednym module na wersję (`web/lib/supabase-admin.ts`, `python/app/admin_db.py`) i służy tylko do: zapisów crona i webhooka (także webhooka Stripe), zapisu dokumentów bazy wiedzy (po sprawdzeniu administratora), zestawień w panelach administratora. Dane osób (rozmowy, notatki, profil) obie wersje czytają i zapisują kluczem **publishable** z tokenem zalogowanej osoby.
+**Klucz secret** omija RLS, dlatego jest w jednym module na wersję (`web/lib/supabase-admin.ts`, `python/app/admin_db.py`) i służy tylko do: zapisów crona i webhooka (także webhooka Stripe), zapisu dokumentów bazy wiedzy i czytania dokumentów wewnętrznych (po sprawdzeniu administratora), zestawień w panelach administratora. Dane osób (rozmowy, notatki, profil) obie wersje czytają i zapisują kluczem **publishable** z tokenem zalogowanej osoby.
 
 ## Testy i ewaluacje
 

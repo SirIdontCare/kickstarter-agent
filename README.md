@@ -14,7 +14,7 @@ Wszystko, co budujemy na kursie w lekcjach 1-11, zrobione jako **jedna działaj�
 | 3 | wyszukiwanie w internecie ze źródłami, zdjęcia w czacie, generowanie obrazów | `agent/tools`, `agent/research` |
 | 4 | narzędzia: pogoda, kursy NBP, święta, Wikipedia, kalkulator, data i czas, notatki, diagnostyka; widoczne kroki agenta, limit kroków | `agent/tools`, `agent/sources` |
 | 5 | rozmowy zapisane w bazie; profil (imię, miasto, styl), który agent zapamiętuje po Twoim zatwierdzeniu i bierze pod uwagę | strona **Profil** |
-| 6 | baza wiedzy: dokumenty, wyszukiwanie po znaczeniu (pgvector), odpowiedź z podaniem źródła | strona **Baza wiedzy** |
+| 6 | baza wiedzy: dokumenty publiczne i wewnętrzne (tylko dla administratora), wyszukiwanie po znaczeniu (pgvector), odpowiedź z podaniem źródła | strona **Baza wiedzy** |
 | 7 | logowanie e-mailem albo kontem Google; każdy widzi tylko swoje dane (RLS) | `supabase/schema.sql` |
 | 8 | misje: **Raport ze źródłami**, **Porównanie trzech firm** i miejsce na Twoją; **triage** poczty z priorytetami i szkicami odpowiedzi | strony **Misje**, **Triage** |
 | 9 | poranny briefing (pogoda i kursy) z crona Vercel, webhook z sekretem i ochroną przed powtórką | strona **Raporty** |
@@ -289,6 +289,7 @@ Backend jest dostępny publicznie, ale bez ważnego tokenu zalogowanej osoby (al
 | Logowanie Google: „Czy dostawca Google jest włączony w Supabase?” | Włącz dostawcę Google (krok 2.5) albo loguj się e-mailem. |
 | „Agent nie odpowiedział” | Sprawdź `OPENROUTER_API_KEY` i czy model obsługuje narzędzia (tool calling). `/api/health` pokaże, które zmienne są ustawione (bez wartości). |
 | „Osiągnięto limit…” | Tak działają bezpieczniki. Na czas testów ustaw wyższe `RATE_LIMIT_PER_HOUR` albo `DAILY_TOKEN_LIMIT`. |
+| Klient nie dostaje odpowiedzi z dokumentu, który administrator widzi | Dokument jest wewnętrzny. Usuń go i dodaj jeszcze raz z zaznaczonym „Widoczny dla wszystkich zalogowanych”. Po aktualizacji projektu uruchom ponownie `supabase/schema.sql` (dochodzi kolumna `publiczny`). |
 | „Agent przerwał pracę: ta odpowiedź wymagałaby zbyt wielu kroków” | Agent doszedł do limitu kroków albo tokenów na jedną odpowiedź (`MAX_TOKENS_PER_REPLY`). Uprość prośbę albo popraw opisy narzędzi. |
 | `npm run briefing:test`: `401` | `CRON_SECRET` w `web/.env.local` jest pusty albo aplikacja nie została uruchomiona ponownie. |
 | Wersja B: `/api/health` pokazuje `"backend": "web"` | Brakuje `AGENT_API_URL` w `web/.env.local` albo frontend nie został uruchomiony ponownie. |

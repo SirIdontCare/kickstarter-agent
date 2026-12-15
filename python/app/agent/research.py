@@ -19,17 +19,19 @@ from pydantic_ai import (
     Agent,
     ModelMessage,
     ModelResponse,
+    NativeToolCallPart,
     NativeToolReturnPart,
+    RunContext,
     RunUsage,
     TextPart,
     UsageLimits,
     WebCitationSource,
     WebSearchTool,
 )
-from pydantic_ai.capabilities import WebSearch
+from pydantic_ai.capabilities import NativeTool
 from pydantic_ai.models import Model
 
-from .config import MODEL_ID
+from .config import MAX_WEB_SEARCHES_PER_REPLY, MODEL_ID
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -70,14 +72,42 @@ def web_search_tool() -> WebSearchTool:
     """Wyszukiwanie w internecie wykonywane przez OpenRouter (jak webSearchTool() w web/agent/model.ts).
     Do nas wracają źródła (adresy stron), na których model oparł odpowiedź.
     Każde wyszukanie kosztuje dodatkowo, poza tokenami."""
-    return WebSearchTool(provider_settings={"openrouter": {"engine": "auto", "max_results": 5}})
+    return WebSearchTool(
+        max_uses=MAX_WEB_SEARCHES_PER_REPLY, provider_settings={"openrouter": {"engine": "auto", "max_results": 5}}
+    )
+
+
+def searches_used(messages: Sequence[ModelMessage], run_id: str | None = None) -> int:
+    """Ile wyszukań w internecie zrobiły odpowiedzi modelu w tym uruchomieniu agenta (run_id; historia
+    wcześniejszych wiadomości się nie liczy). OpenRouter podaje liczbę w zużyciu każdej odpowiedzi
+    (provider_details["server_tool_use"]["web_search_requests"]). Gdy jej brak: wywołania wyszukiwarki
+    w odpowiedzi, a gdy i tych nie ma, jedno wyszukanie na odpowiedź ze źródłami (ostrożnie, żeby limit działał)."""
+    total = 0
+    for message in messages:
+        if not isinstance(message, ModelResponse) or (run_id and message.run_id != run_id):
+            continue
+        reported = ((message.provider_details or {}).get("server_tool_use") or {}).get("web_search_requests")
+        if isinstance(reported, int) and reported >= 0:
+            total += reported
+            continue
+        calls = sum(
+            1 for part in message.parts if isinstance(part, NativeToolCallPart) and part.tool_name == WebSearchTool.kind
+        )
+        total += calls or (1 if any(True for _ in _found_links(message)) else 0)
+    return total
+
+
+def search_within_budget(ctx: RunContext[Any]) -> WebSearchTool | None:
+    """Wyszukiwarka tylko, dopóki to uruchomienie nie wyczerpało limitu MAX_WEB_SEARCHES_PER_REPLY."""
+    return None if searches_used(ctx.messages, ctx.run_id) >= MAX_WEB_SEARCHES_PER_REPLY else web_search_tool()
 
 
 research_agent = Agent(
     f"openrouter:{MODEL_ID}",
     instructions=RESEARCH_INSTRUCTIONS,
-    # Wyszukiwarka "natywna": szuka serwer OpenRouter, nie nasz kod.
-    capabilities=[WebSearch(native=web_search_tool())],
+    # Wyszukiwarka "natywna": szuka serwer OpenRouter, nie nasz kod. Po wyczerpaniu limitu wyszukań
+    # (MAX_WEB_SEARCHES_PER_REPLY) model pisze notatki z tego, co już znalazł.
+    capabilities=[NativeTool(search_within_budget)],
     # Model łączy się dopiero przy pierwszym wywołaniu: testy i serwer startują bez klucza.
     defer_model_check=True,
 )

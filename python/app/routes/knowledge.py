@@ -3,11 +3,12 @@
 Kontrakt: docs/KONTRAKT_API.md. Odpowiednik w wersji web: web/app/api/knowledge/route.ts
 i web/app/api/knowledge/[id]/route.ts.
 
-  GET    /api/knowledge        dokumenty (każdy zalogowany) i czy można je zmieniać
-  POST   /api/knowledge        nowy dokument { title, content } (tylko administrator)
+  GET    /api/knowledge        dokumenty i czy można je zmieniać (zalogowany: publiczne, administrator: wszystkie)
+  POST   /api/knowledge        nowy dokument { title, content, publiczny? } (tylko administrator)
   DELETE /api/knowledge/{id}   usuwa dokument razem z fragmentami (tylko administrator)
 
-Czytamy klientem zalogowanej osoby (RLS). Zapisujemy i usuwamy kluczem secret (admin_db.py),
+Zalogowany czyta swoim klientem (RLS: tylko dokumenty publiczne), administrator kluczem secret
+(KnowledgeReader: także wewnętrzne). Zapisujemy i usuwamy kluczem secret (admin_db.py),
 dopiero po sprawdzeniu, że pyta administrator.
 """
 
@@ -24,7 +25,15 @@ from ..admin_db import ADMIN_DB_MISSING, admin_client, is_admin_db_configured
 from ..agent.config import EMBEDDING_MODEL_ID
 from ..auth import Admin, User, UserDb
 from ..errors import ApiError
-from ..knowledge import MAX_CONTENT, MAX_TITLE, KnowledgeError, delete_document, import_document, list_documents
+from ..knowledge import (
+    MAX_CONTENT,
+    MAX_TITLE,
+    KnowledgeError,
+    KnowledgeReader,
+    delete_document,
+    import_document,
+    list_documents,
+)
 from ..limits import enforce_limits, estimate_tokens, record_usage
 
 log = logging.getLogger("agent")
@@ -33,9 +42,9 @@ router = APIRouter()
 
 
 @router.get("/api/knowledge")
-async def documents(user: User, db: UserDb) -> dict[str, Any]:
+async def documents(user: User, reader: KnowledgeReader) -> dict[str, Any]:
     try:
-        found = await list_documents(db)
+        found = await list_documents(reader)
     except Exception:
         log.exception("Nie udało się wczytać bazy wiedzy")
         raise ApiError(503, "Nie udało się wczytać bazy wiedzy. Czy w Supabase uruchomiono plik supabase/schema.sql?") from None
@@ -62,6 +71,10 @@ async def add_document(request: Request, _admin: Admin, db: UserDb) -> dict[str,
         raise ApiError(400, f"Podaj tytuł (najwyżej {MAX_TITLE} znaków).")
     if not content or len(content) > MAX_CONTENT:
         raise ApiError(400, f"Wklej treść (najwyżej {MAX_CONTENT} znaków).")
+    # publiczny: true (domyślnie) = widzą wszyscy zalogowani; false = tylko administrator.
+    publiczny = body.get("publiczny", True)
+    if not isinstance(publiczny, bool):
+        raise ApiError(400, "Pole publiczny musi mieć wartość tak albo nie.")
 
     # 3. Embeddingi kosztują: te same limity co rozmowa.
     await enforce_limits(db)
@@ -71,7 +84,7 @@ async def add_document(request: Request, _admin: Admin, db: UserDb) -> dict[str,
     tokens = 0
     try:
         async with admin_client() as admin_db:
-            document, tokens = await import_document(admin_db, title, content)
+            document, tokens = await import_document(admin_db, title, content, publiczny)
     except KnowledgeError as error:
         raise ApiError(502, str(error)) from None
     except Exception:
@@ -79,7 +92,12 @@ async def add_document(request: Request, _admin: Admin, db: UserDb) -> dict[str,
         raise ApiError(502, "Nie udało się dodać dokumentu.") from None
     finally:
         await record_usage(db, "embedding", RunUsage(input_tokens=tokens), estimate_tokens(content), model=EMBEDDING_MODEL_ID)
-    return {"id": document["id"], "title": document["title"], "chunkCount": document["chunkCount"]}
+    return {
+        "id": document["id"],
+        "title": document["title"],
+        "chunkCount": document["chunkCount"],
+        "publiczny": document["publiczny"],
+    }
 
 
 @router.delete("/api/knowledge/{document_id}", status_code=204)

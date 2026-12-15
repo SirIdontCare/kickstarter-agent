@@ -148,6 +148,14 @@ export const MAX_PROFILE_FACTS = 20;
  */
 export const MAX_TOKENS_PER_REPLY = positiveInt(process.env.MAX_TOKENS_PER_REPLY, 20_000);
 
+/**
+ * Najwięcej wyszukań w internecie na jedną odpowiedź agenta i na jedną misję. Każde wyszukanie
+ * kosztuje poza tokenami (OpenRouter, ok. 0,007 USD w wyszukiwarce Exa). Dwa bezpieczniki:
+ * limit max_uses w samym narzędziu (na jedno wywołanie modelu) i licznik w agent/search-budget.ts
+ * (po wyczerpaniu model pracuje dalej, ale bez wyszukiwarki).
+ */
+export const MAX_WEB_SEARCHES_PER_REPLY = positiveInt(process.env.MAX_WEB_SEARCHES_PER_REPLY, 3);
+
 /** Limit wywołań modelu (odpowiedzi, misje, podsumowania, obrazy; bez embeddingów) na godzinę na osobę (lekcja 10). */
 export const RATE_LIMIT_PER_HOUR = positiveInt(process.env.RATE_LIMIT_PER_HOUR, 50);
 

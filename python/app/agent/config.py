@@ -56,6 +56,12 @@ MAX_TOKENS_PER_REPLY = _positive_int("MAX_TOKENS_PER_REPLY", 20_000)
 jeden krok bez narzędzi (agent.py: must_answer_now), żeby odpowiedzieć tekstem, a ten krok wysyła modelowi
 całą rozmowę jeszcze raz: jedna odpowiedź może więc kosztować mniej więcej dwa razy tyle."""
 
+MAX_WEB_SEARCHES_PER_REPLY = _positive_int("MAX_WEB_SEARCHES_PER_REPLY", 3)
+"""Najwięcej wyszukań w internecie na jedną odpowiedź agenta i na jedną misję. Każde wyszukanie kosztuje
+poza tokenami (OpenRouter, ok. 0,007 USD w wyszukiwarce Exa). Dwa bezpieczniki: max_uses w samym narzędziu
+(na jedno wywołanie modelu) i licznik searches_used (research.py): po wyczerpaniu model pracuje dalej,
+ale bez wyszukiwarki."""
+
 RATE_LIMIT_PER_HOUR = _positive_int("RATE_LIMIT_PER_HOUR", 50)
 """Limit wywołań modelu (odpowiedzi, misje, podsumowania, obrazy; bez embeddingów) na godzinę na osobę (lekcja 10)."""
 

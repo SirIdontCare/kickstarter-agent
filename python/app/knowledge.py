@@ -1,20 +1,28 @@
 """BAZA WIEDZY (lekcja 6, RAG): dokumenty, z których agent bierze odpowiedzi o firmie.
 
 kb_documents: jeden dokument = jeden wiersz. kb_chunks: fragmenty z embeddingami.
-Czyta i wyszukuje każdy zalogowany (jego klientem, funkcja kb_match w bazie).
+Dokument publiczny (cennik, FAQ) czyta i wyszukuje każdy zalogowany: jego klientem, funkcja kb_match w bazie.
+Dokument wewnętrzny (publiczny = false) widzi tylko administrator: serwer czyta go kluczem secret
+po sprawdzeniu ADMIN_EMAILS (zależność KnowledgeReader poniżej).
 Dodaje i usuwa tylko administrator: zapis kluczem secret (admin_db.py).
 Odpowiednik web/lib/knowledge.ts.
 """
 
 import json
 import re
+from collections.abc import AsyncIterator
+from typing import Annotated
 
+from fastapi import Depends
 from postgrest import AsyncPostgrestClient
 from pydantic_ai import RunUsage
 
+from .admin import is_admin_email
+from .admin_db import admin_client, is_admin_db_configured
 from .agent.config import EMBEDDING_MODEL_ID
 from .agent.embeddings import EmbeddingError, embed_many
 from .agent.stores import KnowledgeChunk
+from .auth import User, UserDb
 from .limits import estimate_tokens, record_usage
 
 MAX_TITLE = 200
@@ -49,21 +57,44 @@ def split_into_chunks(content: str) -> list[str]:
     return chunks
 
 
+async def knowledge_reader(user: User, db: UserDb) -> AsyncIterator[AsyncPostgrestClient]:
+    """Klient do CZYTANIA bazy wiedzy: administrator dostaje klienta z kluczem secret (widzi też dokumenty
+    wewnętrzne), każdy inny swój klient (RLS: tylko publiczne). Bez klucza secret administrator też widzi
+    tylko publiczne. Zużycie zawsze zapisuje klient osoby (UserDb)."""
+    if is_admin_email(user.email) and is_admin_db_configured():
+        async with admin_client() as admin:
+            yield admin
+    else:
+        yield db
+
+
+KnowledgeReader = Annotated[AsyncPostgrestClient, Depends(knowledge_reader, scope="request")]
+
+
+def _document(row: dict[str, object]) -> dict[str, object]:
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "chunkCount": row["chunk_count"],
+        "publiczny": row.get("publiczny") is not False,
+        "createdAt": row["created_at"],
+    }
+
+
 async def list_documents(db: AsyncPostgrestClient) -> list[dict[str, object]]:
     result = (
         await db.from_("kb_documents")
-        .select("id, title, chunk_count, created_at")
+        .select("id, title, chunk_count, publiczny, created_at")
         .order("created_at", desc=True)
         .limit(200)
         .execute()
     )
-    return [
-        {"id": row["id"], "title": row["title"], "chunkCount": row["chunk_count"], "createdAt": row["created_at"]}
-        for row in result.data
-    ]
+    return [_document(row) for row in result.data]
 
 
-async def import_document(admin: AsyncPostgrestClient, title: str, content: str) -> tuple[dict[str, object], int]:
+async def import_document(
+    admin: AsyncPostgrestClient, title: str, content: str, publiczny: bool = True
+) -> tuple[dict[str, object], int]:
     """Import dokumentu (tylko administrator, klient z kluczem secret): podział, embeddingi, zapis.
     Zwraca dokument i liczbę tokenów zużytych na embeddingi. Gdy coś się nie uda, usuwa
     niedokończony dokument i zgłasza KnowledgeError z komunikatem po polsku."""
@@ -78,7 +109,11 @@ async def import_document(admin: AsyncPostgrestClient, title: str, content: str)
             "Sprawdź OPENROUTER_EMBEDDING_MODEL i spróbuj ponownie."
         ) from None
     try:
-        created = await admin.from_("kb_documents").insert({"title": title, "chunk_count": len(pieces)}).execute()
+        created = (
+            await admin.from_("kb_documents")
+            .insert({"title": title, "chunk_count": len(pieces), "publiczny": publiczny})
+            .execute()
+        )
     except Exception:
         raise KnowledgeError("Nie udało się zapisać dokumentu. Czy w Supabase uruchomiono plik supabase/schema.sql?") from None
     row = created.data[0]
@@ -93,8 +128,7 @@ async def import_document(admin: AsyncPostgrestClient, title: str, content: str)
     except Exception:
         await admin.from_("kb_documents").delete().eq("id", row["id"]).execute()
         raise KnowledgeError("Nie udało się zapisać fragmentów. Model embeddingów musi zwracać 1536 liczb.") from None
-    document = {"id": row["id"], "title": row["title"], "chunkCount": row["chunk_count"], "createdAt": row["created_at"]}
-    return document, tokens
+    return _document(row), tokens
 
 
 async def delete_document(admin: AsyncPostgrestClient, document_id: int) -> None:
@@ -102,11 +136,14 @@ async def delete_document(admin: AsyncPostgrestClient, document_id: int) -> None
 
 
 class SupabaseKnowledge:
-    """Wyszukiwanie po znaczeniu jako zalogowana osoba: embedding pytania → kb_match → najbliższe fragmenty.
-    Embedding pytania to też wywołanie modelu: zapisujemy jego zużycie (rodzaj "embedding"), także po błędzie."""
+    """Wyszukiwanie po znaczeniu: embedding pytania → kb_match → najbliższe fragmenty.
+    Embedding pytania to też wywołanie modelu: zapisujemy jego zużycie (rodzaj "embedding") klientem osoby (db),
+    także po błędzie. search_db: kto szuka (domyślnie ta sama osoba, czyli tylko dokumenty publiczne;
+    administrator w czacie: KnowledgeReader)."""
 
-    def __init__(self, db: AsyncPostgrestClient) -> None:
+    def __init__(self, db: AsyncPostgrestClient, search_db: AsyncPostgrestClient | None = None) -> None:
         self.db = db
+        self.search_db = search_db or db
 
     async def search(self, question: str) -> list[KnowledgeChunk]:
         tokens = 0
@@ -117,7 +154,7 @@ class SupabaseKnowledge:
                 self.db, "embedding", RunUsage(input_tokens=tokens), estimate_tokens(question), model=EMBEDDING_MODEL_ID
             )
         vector = vectors[0]
-        result = await self.db.rpc(
+        result = await self.search_db.rpc(
             "kb_match", {"query_embedding": json.dumps(vector), "match_count": MATCH_COUNT}
         ).execute()
         return [
